@@ -46,6 +46,15 @@ function ProcessItem({
       <div className="process-command" title={config.command}>
         {config.command}
       </div>
+      {state.ports && state.ports.length > 0 && (
+        <div className="process-ports" title="监听端口">
+          {state.ports.map((port) => (
+            <span key={port} className="port-chip">
+              :{port}
+            </span>
+          ))}
+        </div>
+      )}
       {state.error && <div className="process-error">{state.error}</div>}
       <div className="process-actions" onClick={(event) => event.stopPropagation()}>
         {active ? (

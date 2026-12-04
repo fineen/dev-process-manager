@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
@@ -7,6 +7,8 @@ import type { ProcessConfig, RuntimeState } from '../shared/types'
 const MAX_LINES = 5000
 const FLUSH_MS = 100
 const STOP_TIMEOUT_MS = 5000
+const PORT_SCAN_MS = 2000
+const LSOF_PATH = '/usr/sbin/lsof'
 
 export type Shell = {
   path: string
@@ -36,8 +38,24 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+/** 解析 lsof -F n 输出中的监听端口，如 "n*:3000"、"n127.0.0.1:5173"、"n[::1]:8080" */
+export function parsePorts(output: string): number[] {
+  const ports = new Set<number>()
+  for (const line of output.split('\n')) {
+    if (!line.startsWith('n')) continue
+    const address = line.slice(1)
+    const index = address.lastIndexOf(':')
+    if (index === -1) continue
+    const port = Number(address.slice(index + 1))
+    if (Number.isInteger(port) && port > 0 && port <= 65535) ports.add(port)
+  }
+  return [...ports].sort((a, b) => a - b)
+}
+
 export class ProcessManager extends EventEmitter {
   private items = new Map<string, Managed>()
+  private portTimer: NodeJS.Timeout | null = null
+  private scanningPorts = false
 
   constructor(private readonly shell: Shell = defaultShell) {
     super()
@@ -77,6 +95,7 @@ export class ProcessManager extends EventEmitter {
       if (managed.child !== child) return
       managed.state = { status: 'running', pid: child.pid, startedAt: managed.state.startedAt ?? Date.now() }
       this.emitState(config.id)
+      this.ensurePortTimer()
     })
 
     child.stdout?.on('data', (chunk: Buffer) => this.consume(config.id, managed, 'out', chunk))
@@ -87,6 +106,7 @@ export class ProcessManager extends EventEmitter {
       managed.child = null
       managed.state = { status: 'crashed', error: err.message, startedAt: managed.state.startedAt }
       this.emitState(config.id)
+      this.stopPortTimerIfIdle()
     })
 
     child.on('exit', (code, signal) => {
@@ -113,6 +133,7 @@ export class ProcessManager extends EventEmitter {
         this.pushLine(config.id, managed, `[进程退出] ${reason}`)
       }
       this.emitState(config.id)
+      this.stopPortTimerIfIdle()
     })
 
     return { ok: true }
@@ -192,8 +213,61 @@ export class ProcessManager extends EventEmitter {
       .map(([id, m]) => ({ id, pgid: m.state.pid as number }))
   }
 
+  private ensurePortTimer(): void {
+    if (this.portTimer) return
+    this.portTimer = setInterval(() => void this.scanPorts(), PORT_SCAN_MS)
+    this.portTimer.unref?.()
+  }
+
+  private stopPortTimerIfIdle(): void {
+    if ([...this.items.values()].some((managed) => managed.child)) return
+    if (!this.portTimer) return
+    clearInterval(this.portTimer)
+    this.portTimer = null
+  }
+
+  private async scanPorts(): Promise<void> {
+    if (this.scanningPorts) return
+    this.scanningPorts = true
+    try {
+      const targets = [...this.items.entries()]
+        .filter(([, managed]) => managed.child && managed.state.status === 'running' && typeof managed.state.pid === 'number')
+        .map(([id, managed]) => ({ id, managed, child: managed.child }))
+      await Promise.all(
+        targets.map(async ({ id, managed, child }) => {
+          const ports = await this.listeningPorts(managed.state.pid as number)
+          if (managed.child !== child) return
+          const current = managed.state.ports ?? []
+          if (current.length === ports.length && current.every((port, index) => port === ports[index])) return
+          managed.state = { ...managed.state, ports }
+          this.emitState(id)
+        })
+      )
+    } finally {
+      this.scanningPorts = false
+    }
+  }
+
+  private listeningPorts(pgid: number): Promise<number[]> {
+    return new Promise((resolve) => {
+      execFile(
+        LSOF_PATH,
+        ['-nP', '-iTCP', '-sTCP:LISTEN', '-a', '-g', String(pgid), '-F', 'n'],
+        { timeout: 2000 },
+        (error, stdout) => {
+          if (error && !stdout) return resolve([])
+          resolve(parsePorts(stdout))
+        }
+      )
+    })
+  }
+
   async dispose(): Promise<void> {
     await this.stopAll()
+    if (this.portTimer) {
+      clearInterval(this.portTimer)
+      this.portTimer = null
+    }
     for (const managed of this.items.values()) {
       if (managed.flushTimer) clearTimeout(managed.flushTimer)
       managed.flushTimer = null

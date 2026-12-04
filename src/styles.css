@@ -240,6 +240,23 @@ button {
   color: #c0392b;
 }
 
+.process-ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0 15px;
+}
+
+.port-chip {
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: #1f7a3f;
+  background: #eefaf1;
+  border: 1px solid #bfe3cb;
+  border-radius: 4px;
+}
+
 .process-actions {
   display: flex;
   align-items: center;

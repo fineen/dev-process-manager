@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ProcessConfig } from '../shared/types'
-import { ProcessManager, type Shell } from '../electron/process-manager'
+import { parsePorts, ProcessManager, type Shell } from '../electron/process-manager'
 
 const shell: Shell = { path: '/bin/sh', args: (command) => ['-c', command] }
 
@@ -74,6 +75,26 @@ describe('ProcessManager', () => {
     const lines = manager.getLogs('p1')
     expect(lines).toContain('b')
     expect(lines).not.toContain('a')
+    await manager.dispose()
+  })
+
+  it('解析 lsof 输出中的监听端口', () => {
+    const output = ['p123', 'cnode', 'f11', 'n*:3000', 'f12', 'n127.0.0.1:3000', 'f13', 'n[::1]:5173', 'f14', 'n*:http'].join('\n')
+    expect(parsePorts(output)).toEqual([3000, 5173])
+  })
+
+  it.skipIf(!existsSync('/usr/sbin/lsof'))('识别运行中进程监听的端口', async () => {
+    const manager = new ProcessManager(shell)
+    manager.start(
+      config(
+        `node -e "require('http').createServer((q,s)=>s.end('ok')).listen(0,'127.0.0.1',function(){console.log('PORT='+this.address().port)});setInterval(()=>{},1000)"`
+      )
+    )
+    await waitFor(() => manager.getLogs('p1').some((line) => line.startsWith('PORT=')))
+    const port = Number(manager.getLogs('p1').find((line) => line.startsWith('PORT='))!.slice(5))
+    await waitFor(() => (manager.getState('p1').ports ?? []).includes(port), 15000)
+    await manager.stop('p1')
+    expect(manager.getState('p1').status).toBe('stopped')
     await manager.dispose()
   })
 })

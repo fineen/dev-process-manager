@@ -15,6 +15,7 @@ export type RuntimeState = {
   startedAt?: number
   exitCode?: number
   error?: string
+  ports?: number[]
 }
 
 export type PgidRecord = {
