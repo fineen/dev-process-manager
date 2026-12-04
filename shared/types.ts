@@ -51,7 +51,7 @@ export type ListResult = {
 }
 
 export type StatePayload = { id: string; state: RuntimeState }
-export type LogPayload = { id: string; lines: string[] }
+export type LogPayload = { id: string; lines: string[]; reset?: boolean }
 
 export type Api = {
   list: () => Promise<ListResult>

@@ -61,9 +61,9 @@ export default function App() {
     const offState = window.api.onState(({ id, state }) => {
       setStates((previous) => ({ ...previous, [id]: state }))
     })
-    const offLogs = window.api.onLogs(({ id, lines }) => {
+    const offLogs = window.api.onLogs(({ id, lines, reset }) => {
       setLogs((previous) => {
-        const existing = previous[id] ?? []
+        const existing = reset ? [] : previous[id] ?? []
         const next = existing.concat(toLines(lines))
         if (next.length > MAX_BUFFER) next.splice(0, next.length - MAX_BUFFER)
         return { ...previous, [id]: next }

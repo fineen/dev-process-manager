@@ -65,11 +65,14 @@ export class ProcessManager extends EventEmitter {
     const existing = this.items.get(config.id)
     if (existing?.child) return { ok: true }
 
+    const managed = this.ensure(config.id)
+    // 启动前清空上一轮日志，避免新旧输出混杂
+    this.resetLogs(config.id, managed)
+
     const command = config.command.trim()
     if (!command) return this.fail(config.id, '启动命令为空')
     if (!existsSync(config.cwd)) return this.fail(config.id, `工作目录不存在：${config.cwd}`)
 
-    const managed = this.ensure(config.id)
     managed.stopRequested = false
     managed.current = ''
     managed.outDecoder = new StringDecoder('utf8')
@@ -197,8 +200,7 @@ export class ProcessManager extends EventEmitter {
   clearLogs(id: string): void {
     const managed = this.items.get(id)
     if (!managed) return
-    managed.lines = []
-    managed.pending = []
+    this.resetLogs(id, managed)
   }
 
   runningIds(): string[] {
@@ -290,6 +292,18 @@ export class ProcessManager extends EventEmitter {
     }
     this.items.set(id, created)
     return created
+  }
+
+  /** 清空日志缓冲并通知渲染进程重置，避免残留旧输出 */
+  private resetLogs(id: string, managed: Managed): void {
+    if (managed.flushTimer) {
+      clearTimeout(managed.flushTimer)
+      managed.flushTimer = null
+    }
+    managed.lines = []
+    managed.pending = []
+    managed.current = ''
+    this.emit('logs', { id, lines: [], reset: true })
   }
 
   private fail(id: string, error: string): StartResult {

@@ -68,6 +68,28 @@ describe('ProcessManager', () => {
     await manager.dispose()
   })
 
+  it('重新启动时清空上一轮日志', async () => {
+    const manager = new ProcessManager(shell)
+    const resets: string[] = []
+    manager.on('logs', (payload: { id: string; reset?: boolean }) => {
+      if (payload.reset) resets.push(payload.id)
+    })
+
+    manager.start(config(`node -e "console.log('first'); setInterval(() => {}, 1000)"`))
+    await waitFor(() => manager.getLogs('p1').includes('first'))
+    await manager.stop('p1')
+    expect(manager.getLogs('p1')).toContain('first')
+
+    manager.start(config(`node -e "console.log('second'); setInterval(() => {}, 1000)"`))
+    expect(manager.getLogs('p1')).toEqual([])
+    expect(resets).toContain('p1')
+
+    await waitFor(() => manager.getLogs('p1').includes('second'))
+    expect(manager.getLogs('p1')).not.toContain('first')
+    await manager.stop('p1')
+    await manager.dispose()
+  })
+
   it('回车符覆盖同一行，不产生重复行', async () => {
     const manager = new ProcessManager(shell)
     manager.start(config(`node -e "process.stdout.write('a\\rb\\n')"`))
