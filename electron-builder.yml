@@ -1,0 +1,21 @@
+appId: com.local.devprocessmanager
+productName: 开发进程管理器
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+  - build/trayTemplate.png
+  - build/trayTemplate@2x.png
+  - package.json
+asar: true
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  darkModeSupport: true
+  target:
+    - target: dmg
+      arch:
+        - arm64
+dmg:
+  artifactName: DevProcessManager-${version}-${arch}.${ext}

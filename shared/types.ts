@@ -1,0 +1,72 @@
+export type ProcessConfig = {
+  id: string
+  name: string
+  cwd: string
+  command: string
+  createdAt: number
+  order: number
+}
+
+export type RuntimeStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed'
+
+export type RuntimeState = {
+  status: RuntimeStatus
+  pid?: number
+  startedAt?: number
+  exitCode?: number
+  error?: string
+}
+
+export type PgidRecord = {
+  id: string
+  pgid: number
+  command: string
+}
+
+export type Settings = {
+  version: 1
+  processes: ProcessConfig[]
+  lastRunningIds: string[]
+  lastPgids: PgidRecord[]
+  ui: {
+    selectedId?: string
+    autoScroll: boolean
+  }
+}
+
+export type ProcessInput = {
+  name: string
+  cwd: string
+  command: string
+}
+
+export type Result = { ok: true } | { ok: false; error: string }
+
+export type ListResult = {
+  configs: ProcessConfig[]
+  states: Record<string, RuntimeState>
+  ui: Settings['ui']
+  warning?: string
+}
+
+export type StatePayload = { id: string; state: RuntimeState }
+export type LogPayload = { id: string; lines: string[] }
+
+export type Api = {
+  list: () => Promise<ListResult>
+  create: (input: ProcessInput) => Promise<Result>
+  update: (id: string, input: ProcessInput) => Promise<Result>
+  remove: (id: string) => Promise<Result>
+  start: (id: string) => Promise<Result>
+  stop: (id: string) => Promise<Result>
+  restart: (id: string) => Promise<Result>
+  startAll: () => Promise<Result>
+  stopAll: () => Promise<Result>
+  restartAll: () => Promise<Result>
+  getLogs: (id: string) => Promise<string[]>
+  clearLogs: (id: string) => Promise<void>
+  updateUi: (ui: Partial<Settings['ui']>) => Promise<void>
+  selectDirectory: () => Promise<string | null>
+  onState: (cb: (payload: StatePayload) => void) => () => void
+  onLogs: (cb: (payload: LogPayload) => void) => () => void
+}

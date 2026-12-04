@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import type { ProcessConfig } from '../shared/types'
+import { ProcessManager, type Shell } from '../electron/process-manager'
+
+const shell: Shell = { path: '/bin/sh', args: (command) => ['-c', command] }
+
+function config(command: string): ProcessConfig {
+  return {
+    id: 'p1',
+    name: 'test',
+    cwd: process.cwd(),
+    command,
+    createdAt: Date.now(),
+    order: 0
+  }
+}
+
+async function waitFor(check: () => boolean, timeout = 10000): Promise<void> {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    if (check()) return
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  }
+  throw new Error('等待超时')
+}
+
+describe('ProcessManager', () => {
+  it('启动后进入 running 并捕获日志，停止后回到 stopped', async () => {
+    const manager = new ProcessManager(shell)
+    const result = manager.start(config(`node -e "console.log('hello'); setInterval(() => {}, 1000)"`))
+    expect(result.ok).toBe(true)
+
+    await waitFor(() => manager.getState('p1').status === 'running')
+    await waitFor(() => manager.getLogs('p1').includes('hello'))
+    expect(manager.runningIds()).toEqual(['p1'])
+
+    await manager.stop('p1')
+    expect(manager.getState('p1').status).toBe('stopped')
+    expect(manager.runningIds()).toEqual([])
+    await manager.dispose()
+  })
+
+  it('非零退出码标记为 crashed', async () => {
+    const manager = new ProcessManager(shell)
+    manager.start(config('node -e "process.exit(3)"'))
+    await waitFor(() => manager.getState('p1').status === 'crashed')
+    expect(manager.getState('p1').exitCode).toBe(3)
+    await manager.dispose()
+  })
+
+  it('目录不存在时启动失败并给出错误', () => {
+    const manager = new ProcessManager(shell)
+    const result = manager.start({ ...config('echo hi'), cwd: '/definitely/not/exists' })
+    expect(result.ok).toBe(false)
+    expect(manager.getState('p1').status).toBe('crashed')
+    expect(manager.getState('p1').error).toContain('工作目录不存在')
+  })
+
+  it('日志环形缓冲上限 5000 行', async () => {
+    const manager = new ProcessManager(shell)
+    manager.start(config(`node -e "for (let i = 0; i < 5100; i++) console.log(i)"`))
+    await waitFor(() => manager.getState('p1').status === 'stopped')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const lines = manager.getLogs('p1')
+    expect(lines).toHaveLength(5000)
+    expect(lines[lines.length - 1]).toContain('5099')
+    await manager.dispose()
+  })
+
+  it('回车符覆盖同一行，不产生重复行', async () => {
+    const manager = new ProcessManager(shell)
+    manager.start(config(`node -e "process.stdout.write('a\\rb\\n')"`))
+    await waitFor(() => manager.getState('p1').status === 'stopped')
+    const lines = manager.getLogs('p1')
+    expect(lines).toContain('b')
+    expect(lines).not.toContain('a')
+    await manager.dispose()
+  })
+})

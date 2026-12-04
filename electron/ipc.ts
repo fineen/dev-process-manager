@@ -1,0 +1,111 @@
+import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { statSync } from 'node:fs'
+import type { ProcessInput, Result, Settings } from '../shared/types'
+import type { ConfigStore } from './config-store'
+import type { ProcessManager } from './process-manager'
+
+type Deps = {
+  manager: ProcessManager
+  store: ConfigStore
+  getWindow: () => BrowserWindow | null
+}
+
+function fail(error: string): Result {
+  return { ok: false, error }
+}
+
+function validate(input: ProcessInput | undefined): string | null {
+  if (!input) return '参数无效'
+  if (!input.name?.trim()) return '请填写进程名称'
+  if (!input.cwd?.trim()) return '请选择工作目录'
+  if (!input.command?.trim()) return '请填写启动命令'
+  try {
+    if (!statSync(input.cwd.trim()).isDirectory()) return '工作目录不是文件夹'
+  } catch {
+    return `工作目录不存在：${input.cwd.trim()}`
+  }
+  return null
+}
+
+export function registerIpc({ manager, store, getWindow }: Deps): void {
+  ipcMain.handle('processes:list', () => {
+    const settings = store.get()
+    return {
+      configs: settings.processes,
+      states: manager.getStates(),
+      ui: settings.ui,
+      warning: store.getWarning()
+    }
+  })
+
+  ipcMain.handle('processes:create', async (_event, input: ProcessInput): Promise<Result> => {
+    const error = validate(input)
+    if (error) return fail(error)
+    await store.addProcess(input)
+    return { ok: true }
+  })
+
+  ipcMain.handle('processes:update', async (_event, id: string, input: ProcessInput): Promise<Result> => {
+    const error = validate(input)
+    if (error) return fail(error)
+    const updated = await store.updateProcess(id, input)
+    if (!updated) return fail('进程不存在')
+    return { ok: true }
+  })
+
+  ipcMain.handle('processes:delete', async (_event, id: string): Promise<Result> => {
+    await manager.stop(id)
+    const removed = await store.removeProcess(id)
+    if (!removed) return fail('进程不存在')
+    return { ok: true }
+  })
+
+  ipcMain.handle('processes:start', async (_event, id: string): Promise<Result> => {
+    const config = store.findProcess(id)
+    if (!config) return fail('进程不存在')
+    return manager.start(config)
+  })
+
+  ipcMain.handle('processes:stop', async (_event, id: string): Promise<Result> => {
+    return manager.stop(id)
+  })
+
+  ipcMain.handle('processes:restart', async (_event, id: string): Promise<Result> => {
+    const config = store.findProcess(id)
+    if (!config) return fail('进程不存在')
+    return manager.restart(config)
+  })
+
+  ipcMain.handle('processes:startAll', async (): Promise<Result> => {
+    return manager.startAll(store.get().processes)
+  })
+
+  ipcMain.handle('processes:stopAll', async (): Promise<Result> => {
+    return manager.stopAll()
+  })
+
+  ipcMain.handle('processes:restartAll', async (): Promise<Result> => {
+    return manager.restartAll(store.get().processes)
+  })
+
+  ipcMain.handle('logs:get', (_event, id: string): string[] => {
+    return manager.getLogs(id)
+  })
+
+  ipcMain.handle('logs:clear', (_event, id: string): void => {
+    manager.clearLogs(id)
+  })
+
+  ipcMain.handle('settings:update', async (_event, ui: Partial<Settings['ui']>): Promise<void> => {
+    await store.updateUi(ui)
+  })
+
+  ipcMain.handle('dialog:selectDirectory', async (): Promise<string | null> => {
+    const win = getWindow()
+    const result = win
+      ? await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
+      : await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+    if (result.canceled || !result.filePaths.length) return null
+    return result.filePaths[0]
+  })
+}

@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ProcessConfig, Result, RuntimeState } from '../shared/types'
+import { LogPanel, type LogLine } from './components/LogPanel'
+import { ProcessDialog } from './components/ProcessDialog'
+import { ProcessList } from './components/ProcessList'
+import { Toolbar } from './components/Toolbar'
+import { ansiToHtml } from './lib/ansi'
+
+const MAX_BUFFER = 5000
+
+type DialogState = { mode: 'create' } | { mode: 'edit'; process: ProcessConfig }
+
+export default function App() {
+  const [configs, setConfigs] = useState<ProcessConfig[]>([])
+  const [states, setStates] = useState<Record<string, RuntimeState>>({})
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [logs, setLogs] = useState<Record<string, LogLine[]>>({})
+  const [autoScroll, setAutoScroll] = useState(true)
+  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | undefined>()
+  const [now, setNow] = useState(() => Date.now())
+
+  const lineId = useRef(0)
+  const toastTimer = useRef<number | null>(null)
+
+  const showToast = useCallback((message: string) => {
+    setToast(message)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 4000)
+  }, [])
+
+  const toLines = useCallback(
+    (texts: string[]): LogLine[] =>
+      texts.map((text) => {
+        lineId.current += 1
+        return { id: lineId.current, text, html: ansiToHtml(text) }
+      }),
+    []
+  )
+
+  const refresh = useCallback(async () => {
+    const data = await window.api.list()
+    setConfigs(data.configs)
+    setStates(data.states)
+    setWarning(data.warning)
+    setSelectedId((current) => {
+      if (current && data.configs.some((config) => config.id === current)) return current
+      const preferred = data.ui.selectedId
+      if (preferred && data.configs.some((config) => config.id === preferred)) return preferred
+      return data.configs[0]?.id ?? null
+    })
+    return data
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    const offState = window.api.onState(({ id, state }) => {
+      setStates((previous) => ({ ...previous, [id]: state }))
+    })
+    const offLogs = window.api.onLogs(({ id, lines }) => {
+      setLogs((previous) => {
+        const existing = previous[id] ?? []
+        const next = existing.concat(toLines(lines))
+        if (next.length > MAX_BUFFER) next.splice(0, next.length - MAX_BUFFER)
+        return { ...previous, [id]: next }
+      })
+    })
+    return () => {
+      offState()
+      offLogs()
+    }
+  }, [toLines])
+
+  useEffect(() => {
+    if (!selectedId) return
+    let cancelled = false
+    void window.api.getLogs(selectedId).then((texts) => {
+      if (cancelled) return
+      setLogs((previous) => ({ ...previous, [selectedId]: toLines(texts) }))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedId, toLines])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const run = async (action: () => Promise<Result>): Promise<void> => {
+    const result = await action()
+    if (!result.ok) showToast(result.error)
+    await refresh()
+  }
+
+  const select = (id: string): void => {
+    setSelectedId(id)
+    void window.api.updateUi({ selectedId: id })
+  }
+
+  const toggleAutoScroll = (value: boolean): void => {
+    setAutoScroll(value)
+    void window.api.updateUi({ autoScroll: value })
+  }
+
+  const clearLogs = async (id: string): Promise<void> => {
+    await window.api.clearLogs(id)
+    setLogs((previous) => ({ ...previous, [id]: [] }))
+  }
+
+  const deleteProcess = async (process: ProcessConfig): Promise<void> => {
+    if (!window.confirm(`删除进程「${process.name}」？正在运行时会被先停止。`)) return
+    await run(() => window.api.remove(process.id))
+    setLogs((previous) => {
+      const next = { ...previous }
+      delete next[process.id]
+      return next
+    })
+  }
+
+  const handleSaved = async (created: boolean): Promise<void> => {
+    setDialog(null)
+    const data = await refresh()
+    if (created) {
+      const last = data.configs[data.configs.length - 1]
+      if (last) select(last.id)
+    }
+  }
+
+  const selectedConfig = configs.find((config) => config.id === selectedId)
+
+  return (
+    <div className="app">
+      <Toolbar
+        onAdd={() => setDialog({ mode: 'create' })}
+        onStartAll={() => void run(() => window.api.startAll())}
+        onStopAll={() => void run(() => window.api.stopAll())}
+        onRestartAll={() => void run(() => window.api.restartAll())}
+      />
+
+      {warning && <div className="warning-bar">{warning}</div>}
+
+      <div className="main">
+        <ProcessList
+          configs={configs}
+          states={states}
+          selectedId={selectedId}
+          now={now}
+          onSelect={select}
+          onStart={(id) => void run(() => window.api.start(id))}
+          onStop={(id) => void run(() => window.api.stop(id))}
+          onRestart={(id) => void run(() => window.api.restart(id))}
+          onEdit={(process) => setDialog({ mode: 'edit', process })}
+          onDelete={(process) => void deleteProcess(process)}
+          onAdd={() => setDialog({ mode: 'create' })}
+        />
+
+        <LogPanel
+          config={selectedConfig}
+          state={selectedId ? states[selectedId] : undefined}
+          lines={selectedId ? logs[selectedId] ?? [] : []}
+          autoScroll={autoScroll}
+          onToggleAutoScroll={toggleAutoScroll}
+          onStop={() => selectedId && void run(() => window.api.stop(selectedId))}
+          onRestart={() => selectedId && void run(() => window.api.restart(selectedId))}
+          onClear={() => selectedId && void clearLogs(selectedId)}
+        />
+      </div>
+
+      {dialog && (
+        <ProcessDialog
+          mode={dialog.mode}
+          process={dialog.mode === 'edit' ? dialog.process : undefined}
+          onClose={() => setDialog(null)}
+          onSaved={(created) => void handleSaved(created)}
+        />
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  )
+}
