@@ -175,6 +175,7 @@ export default function App() {
           onStop={() => selectedId && void run(() => window.api.stop(selectedId))}
           onRestart={() => selectedId && void run(() => window.api.restart(selectedId))}
           onClear={() => selectedId && void clearLogs(selectedId)}
+          onOpenLink={(url) => void run(() => window.api.openExternal(url))}
         />
       </div>
 

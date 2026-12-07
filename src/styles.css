@@ -407,6 +407,18 @@ button {
   word-break: break-word;
 }
 
+.log-line a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.log-line a:hover,
+.log-line a:focus-visible {
+  color: #8ac7ff;
+}
+
 .log-line mark {
   padding: 0 1px;
   color: #1c1f24;

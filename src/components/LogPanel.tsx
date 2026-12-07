@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { ProcessConfig, RuntimeState } from '../../shared/types'
 import { statusClass, statusLabel } from '../lib/format'
+import { searchToHtml } from '../lib/ansi'
 
 export type LogLine = {
   id: number
@@ -9,24 +10,6 @@ export type LogLine = {
 }
 
 const MAX_RENDER = 2000
-
-function Highlighted({ text, query }: { text: string; query: string }): ReactElement {
-  if (!query) return <>{text || '\u00a0'}</>
-  const lower = text.toLowerCase()
-  const needle = query.toLowerCase()
-  const parts: ReactElement[] = []
-  let cursor = 0
-  let index = lower.indexOf(needle)
-  let key = 0
-  while (index !== -1) {
-    if (index > cursor) parts.push(<span key={key++}>{text.slice(cursor, index)}</span>)
-    parts.push(<mark key={key++}>{text.slice(index, index + needle.length)}</mark>)
-    cursor = index + needle.length
-    index = lower.indexOf(needle, cursor)
-  }
-  if (cursor < text.length) parts.push(<span key={key++}>{text.slice(cursor)}</span>)
-  return <>{parts.length ? parts : '\u00a0'}</>
-}
 
 type Props = {
   config?: ProcessConfig
@@ -37,9 +20,10 @@ type Props = {
   onStop: () => void
   onRestart: () => void
   onClear: () => void
+  onOpenLink: (url: string) => void
 }
 
-export function LogPanel({ config, state, lines, autoScroll, onToggleAutoScroll, onStop, onRestart, onClear }: Props) {
+export function LogPanel({ config, state, lines, autoScroll, onToggleAutoScroll, onStop, onRestart, onClear, onOpenLink }: Props) {
   const [search, setSearch] = useState('')
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -54,6 +38,14 @@ export function LogPanel({ config, state, lines, autoScroll, onToggleAutoScroll,
     const body = bodyRef.current
     if (body) body.scrollTop = body.scrollHeight
   }, [visible, autoScroll, search])
+
+  const handleLinkClick = (event: MouseEvent<HTMLDivElement>): void => {
+    const link = event.target instanceof Element ? event.target.closest('a') : null
+    if (!link) return
+    event.preventDefault()
+    const url = link.getAttribute('href')
+    if (url) onOpenLink(url)
+  }
 
   const handleScroll = (): void => {
     const body = bodyRef.current
@@ -114,14 +106,12 @@ export function LogPanel({ config, state, lines, autoScroll, onToggleAutoScroll,
         </div>
       </div>
 
-      <div className="log-body" ref={bodyRef} onScroll={handleScroll}>
+      <div className="log-body" ref={bodyRef} onScroll={handleScroll} onClick={handleLinkClick}>
         {visible.length === 0 ? (
           <div className="log-placeholder">{lines.length === 0 ? '暂无日志，启动进程后这里会实时显示输出' : '没有匹配的日志'}</div>
         ) : search.trim() ? (
           visible.map((line) => (
-            <div className="log-line" key={line.id}>
-              <Highlighted text={line.text} query={search.trim()} />
-            </div>
+            <div className="log-line" key={line.id} dangerouslySetInnerHTML={{ __html: searchToHtml(line.text, search.trim()) }} />
           ))
         ) : (
           visible.map((line) => <div className="log-line" key={line.id} dangerouslySetInnerHTML={{ __html: line.html }} />)

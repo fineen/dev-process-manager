@@ -1,4 +1,4 @@
-import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { statSync } from 'node:fs'
 import { validateEnvironment } from '../shared/environment'
 import type { ProcessInput, Result, Settings } from '../shared/types'
@@ -101,6 +101,22 @@ export function registerIpc({ manager, store, getWindow }: Deps): void {
 
   ipcMain.handle('settings:update', async (_event, ui: Partial<Settings['ui']>): Promise<void> => {
     await store.updateUi(ui)
+  })
+
+  ipcMain.handle('shell:openExternal', async (_event, url: unknown): Promise<Result> => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return fail('仅支持 HTTP 或 HTTPS 链接')
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return fail('仅支持 HTTP 或 HTTPS 链接')
+    } catch {
+      return fail('链接地址无效')
+    }
+    try {
+      await shell.openExternal(url)
+      return { ok: true }
+    } catch (error) {
+      return fail(`打开链接失败：${error instanceof Error ? error.message : String(error)}`)
+    }
   })
 
   ipcMain.handle('dialog:selectDirectory', async (): Promise<string | null> => {

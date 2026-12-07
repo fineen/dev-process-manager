@@ -70,6 +70,7 @@ export type Api = {
   clearLogs: (id: string) => Promise<void>
   updateUi: (ui: Partial<Settings['ui']>) => Promise<void>
   selectDirectory: () => Promise<string | null>
+  openExternal: (url: string) => Promise<Result>
   onState: (cb: (payload: StatePayload) => void) => () => void
   onLogs: (cb: (payload: LogPayload) => void) => () => void
 }
