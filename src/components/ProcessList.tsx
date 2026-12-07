@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type DragEvent } from 'react'
 import type { ProcessConfig, RuntimeState } from '../../shared/types'
 import { formatDuration, statusClass, statusLabel } from '../lib/format'
-import { moveProcess, type MovePosition } from '../lib/process-order'
+import { getDragPlacement, type DragTarget } from '../lib/process-drag'
 
 const DRAG_TYPE = 'application/x-process-id'
 const SCROLL_EDGE = 32
 const SCROLL_STEP = 8
-
-type DropTarget = { id: string; position: MovePosition }
 
 type ItemProps = {
   config: ProcessConfig
@@ -16,8 +14,9 @@ type ItemProps = {
   now: number
   showHandle: boolean
   canDrag: boolean
-  dragging: boolean
-  dropPosition: MovePosition | null
+  dragSlot: boolean
+  inSourceSlot: boolean
+  slotHeight: number | null
   onDragStart: (event: DragEvent<HTMLSpanElement>) => void
   onDragEnd: () => void
   onSelect: () => void
@@ -35,8 +34,9 @@ function ProcessItem({
   now,
   showHandle,
   canDrag,
-  dragging,
-  dropPosition,
+  dragSlot,
+  inSourceSlot,
+  slotHeight,
   onDragStart,
   onDragEnd,
   onSelect,
@@ -52,96 +52,104 @@ function ProcessItem({
   const timeText =
     state.status === 'running' && state.startedAt ? formatDuration(state.startedAt, now) : statusLabel(state)
   const classes = ['process-item']
-  if (selected) classes.push('selected')
-  if (dragging) classes.push('drag-source')
-  if (dropPosition) classes.push(`drop-${dropPosition}`)
+  if (selected && !dragSlot) classes.push('selected')
+  if (dragSlot) classes.push('drag-slot')
 
   return (
-    <div className={classes.join(' ')} data-process-id={config.id} onClick={onSelect}>
-      <div className="process-head">
-        {showHandle && (
-          <span
-            className={`drag-handle${canDrag ? '' : ' disabled'}`}
-            draggable={canDrag}
-            title="拖动排序"
-            aria-label="拖动排序"
-            aria-disabled={!canDrag}
-            role="button"
-            onDragStart={onDragStart}
-            onDragEnd={onDragEnd}
-            onClick={(event) => event.stopPropagation()}
-          >
-            ⠿
-          </span>
-        )}
-        <span className={statusClass(state)} />
-        <span className="process-name">{config.name}</span>
-        <span className="process-time">{timeText}</span>
-      </div>
-      <div className="process-path" title={config.cwd}>
-        {config.cwd}
-      </div>
-      <div className="process-command" title={config.command}>
-        {config.command}
-      </div>
-      {(state.pid !== undefined || (state.ports && state.ports.length > 0)) && (
-        <div className="process-ports">
-          {state.pid !== undefined && (
-            <span className="port-chip process-pid" title="进程 ID">
-              PID: {state.pid}
-            </span>
-          )}
-          {state.ports?.map((port) => (
-            <span key={port} className="port-chip" title="监听端口">
-              :{port}
-            </span>
-          ))}
-        </div>
+    <div
+      className={classes.join(' ')}
+      data-process-id={config.id}
+      onClick={onSelect}
+      aria-hidden={dragSlot ? true : undefined}
+      style={dragSlot && slotHeight !== null ? { height: slotHeight } : undefined}
+    >
+      {dragSlot && inSourceSlot && <div className="drag-placeholder drag-placeholder-in-slot" aria-hidden="true" />}
+      {showHandle && (
+        <span
+          className={`drag-block${canDrag ? '' : ' disabled'}`}
+          draggable={canDrag}
+          title="拖动排序"
+          aria-label="拖动排序"
+          aria-disabled={!canDrag}
+          role="button"
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onClick={(event) => event.stopPropagation()}
+        >
+          ⠿
+        </span>
       )}
-      {state.error && <div className="process-error">{state.error}</div>}
-      <div className="process-actions" onClick={(event) => event.stopPropagation()}>
-        {active ? (
-          <>
-            <button className="btn btn-sm" onClick={onStop} disabled={busy}>
-              ■ 停止
-            </button>
-            <button className="btn btn-sm" onClick={onRestart} disabled={busy}>
-              ⟳ 重启
-            </button>
-          </>
-        ) : (
-          <button className="btn btn-sm btn-start" onClick={onStart} disabled={busy}>
-            ▶ 启动
-          </button>
+      <div className="process-content">
+        <div className="process-head">
+          <span className={statusClass(state)} />
+          <span className="process-name">{config.name}</span>
+          <span className="process-time">{timeText}</span>
+        </div>
+        <div className="process-path" title={config.cwd}>
+          {config.cwd}
+        </div>
+        <div className="process-command" title={config.command}>
+          {config.command}
+        </div>
+        {(state.pid !== undefined || (state.ports && state.ports.length > 0)) && (
+          <div className="process-ports">
+            {state.pid !== undefined && (
+              <span className="port-chip process-pid" title="进程 ID">
+                PID: {state.pid}
+              </span>
+            )}
+            {state.ports?.map((port) => (
+              <span key={port} className="port-chip" title="监听端口">
+                :{port}
+              </span>
+            ))}
+          </div>
         )}
-        <div className="menu-wrap">
-          <button className="btn btn-sm btn-icon" onClick={() => setMenuOpen((open) => !open)}>
-            ⋯
-          </button>
-          {menuOpen && (
+        {state.error && <div className="process-error">{state.error}</div>}
+        <div className="process-actions" onClick={(event) => event.stopPropagation()}>
+          {active ? (
             <>
-              <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
-              <div className="menu">
-                <button
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onEdit()
-                  }}
-                >
-                  编辑
-                </button>
-                <button
-                  className="danger"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onDelete()
-                  }}
-                >
-                  删除
-                </button>
-              </div>
+              <button className="btn btn-sm" onClick={onStop} disabled={busy}>
+                ■ 停止
+              </button>
+              <button className="btn btn-sm" onClick={onRestart} disabled={busy}>
+                ⟳ 重启
+              </button>
             </>
+          ) : (
+            <button className="btn btn-sm btn-start" onClick={onStart} disabled={busy}>
+              ▶ 启动
+            </button>
           )}
+          <div className="menu-wrap">
+            <button className="btn btn-sm btn-icon" onClick={() => setMenuOpen((open) => !open)}>
+              ⋯
+            </button>
+            {menuOpen && (
+              <>
+                <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
+                <div className="menu">
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onEdit()
+                    }}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onDelete()
+                    }}
+                  >
+                    删除
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -181,47 +189,66 @@ export function ProcessList({
 }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const dragSourceRef = useRef<string | null>(null)
-  const dropTargetRef = useRef<DropTarget | null>(null)
+  const dropTargetRef = useRef<DragTarget | null>(null)
   const pointerYRef = useRef(0)
   const frameRef = useRef<number | null>(null)
+  const previewRef = useRef<HTMLElement | null>(null)
   const [dragSourceId, setDragSourceId] = useState<string | null>(null)
-  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
+  const [dropTarget, setDropTarget] = useState<DragTarget | null>(null)
+  const [dragHeight, setDragHeight] = useState<number | null>(null)
 
   const runningCount = configs.filter((config) => {
     const status = states[config.id]?.status
     return status === 'running' || status === 'starting'
   }).length
 
-  const updateDropTarget = (target: DropTarget | null): void => {
+  const ids = configs.map((config) => config.id)
+  const placement = dragSourceId ? getDragPlacement(ids, dragSourceId, dropTarget) : null
+
+  const updateDropTarget = (target: DragTarget | null): void => {
     const current = dropTargetRef.current
     if (current?.id === target?.id && current?.position === target?.position) return
     dropTargetRef.current = target
     setDropTarget(target)
   }
 
-  const targetFromPoint = (clientY: number): DropTarget | null => {
+  const targetFromPoint = (clientY: number): DragTarget | null => {
     const list = listRef.current
-    if (!list) return null
+    const sourceId = dragSourceRef.current
+    if (!list || !sourceId) return null
+
+    // 指针位于当前占位框内时保持目标，避免占位推挤卡片导致目标反复跳动
+    const placeholder = list.querySelector<HTMLElement>('.drag-placeholder')
+    if (placeholder) {
+      const rect = placeholder.getBoundingClientRect()
+      if (clientY >= rect.top && clientY <= rect.bottom) return dropTargetRef.current
+    }
+
     const items = Array.from(list.querySelectorAll<HTMLElement>('.process-item'))
-    if (items.length === 0) return null
-    const first = items[0]
-    const last = items[items.length - 1]
-    const firstRect = first.getBoundingClientRect()
-    if (clientY < firstRect.top) {
-      return first.dataset.processId ? { id: first.dataset.processId, position: 'before' } : null
+    const sourceItem = items.find((item) => item.dataset.processId === sourceId)
+    if (sourceItem) {
+      const rect = sourceItem.getBoundingClientRect()
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        return { id: sourceId, position: 'before' }
+      }
     }
-    for (const item of items) {
-      const rect = item.getBoundingClientRect()
-      if (clientY < rect.top || clientY > rect.bottom) continue
-      const id = item.dataset.processId
+
+    const cards = items.filter((item) => item.dataset.processId && item.dataset.processId !== sourceId)
+    if (cards.length === 0) return { id: sourceId, position: 'before' }
+
+    for (const card of cards) {
+      const id = card.dataset.processId
       if (!id) continue
-      return { id, position: clientY < rect.top + rect.height / 2 ? 'before' : 'after' }
+      const rect = card.getBoundingClientRect()
+      if (clientY < rect.top) return { id, position: 'before' }
+      if (clientY <= rect.bottom) {
+        return { id, position: clientY < rect.top + rect.height / 2 ? 'before' : 'after' }
+      }
     }
-    const lastRect = last.getBoundingClientRect()
-    if (clientY > lastRect.bottom && last.dataset.processId) {
-      return { id: last.dataset.processId, position: 'after' }
-    }
-    return null
+
+    const last = cards[cards.length - 1]
+    const lastId = last.dataset.processId
+    return lastId ? { id: lastId, position: 'after' } : null
   }
 
   const stopScroll = (): void => {
@@ -257,26 +284,85 @@ export function ProcessList({
     if (frameRef.current === null) frameRef.current = window.requestAnimationFrame(scrollStep)
   }
 
+  const removePreview = (): void => {
+    previewRef.current?.remove()
+    previewRef.current = null
+  }
+
   const clearDrag = (): void => {
     dragSourceRef.current = null
     stopScroll()
     updateDropTarget(null)
+    removePreview()
     setDragSourceId(null)
+    setDragHeight(null)
   }
 
-  useEffect(() => stopScroll, [])
+  useEffect(() => {
+    return () => {
+      stopScroll()
+      removePreview()
+    }
+  }, [])
 
   useEffect(() => {
     if (!dragSourceId) return
-    if (configs.some((config) => config.id === dragSourceId)) return
-    // 拖动期间源进程被删除时会话可能收不到 dragend，主动清理滚动与插入指示
-    clearDrag()
+    if (!configs.some((config) => config.id === dragSourceId)) {
+      // 拖动期间源进程被删除时会话可能收不到 dragend，主动清理滚动与占位
+      clearDrag()
+      return
+    }
+    const target = dropTargetRef.current
+    if (target && !configs.some((config) => config.id === target.id)) {
+      // 目标已被删除时撤销目标占位，保留源空白供继续拖动
+      updateDropTarget(null)
+    }
   }, [configs, dragSourceId])
+
+  useEffect(() => {
+    if (!dragSourceId || !reordering) return
+    // 保存锁生效时终止当前拖动会话
+    clearDrag()
+  }, [reordering, dragSourceId])
+
+  useEffect(() => {
+    if (!dragSourceId) return
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') clearDrag()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [dragSourceId])
 
   const handleDragStart = (id: string, event: DragEvent<HTMLSpanElement>): void => {
     if (reordering) {
       event.preventDefault()
       return
+    }
+    const card = event.currentTarget.closest<HTMLElement>('.process-item')
+    const rect = card?.getBoundingClientRect()
+    if (card && rect) {
+      const preview = card.cloneNode(true) as HTMLElement
+      preview.removeAttribute('data-process-id')
+      preview.setAttribute('aria-hidden', 'true')
+      preview.style.position = 'fixed'
+      preview.style.top = '-10000px'
+      preview.style.left = '-10000px'
+      preview.style.width = `${rect.width}px`
+      preview.style.height = `${rect.height}px`
+      preview.style.margin = '0'
+      preview.style.pointerEvents = 'none'
+      preview.querySelectorAll<HTMLElement>('button, a, input, [tabindex]').forEach((node) => {
+        node.setAttribute('tabindex', '-1')
+      })
+      document.body.appendChild(preview)
+      previewRef.current = preview
+      const offsetX = Math.max(0, Math.min(rect.width, event.clientX - rect.left))
+      const offsetY = Math.max(0, Math.min(rect.height, event.clientY - rect.top))
+      event.dataTransfer.setDragImage(preview, offsetX, offsetY)
+      setDragHeight(rect.height)
+    } else {
+      setDragHeight(null)
     }
     dragSourceRef.current = id
     setDragSourceId(id)
@@ -291,15 +377,7 @@ export function ProcessList({
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
     pointerYRef.current = event.clientY
-    const item = (event.target as HTMLElement).closest<HTMLElement>('.process-item')
-    const id = item?.dataset.processId
-    if (id) {
-      const rect = item.getBoundingClientRect()
-      const position: MovePosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-      updateDropTarget({ id, position })
-    } else {
-      updateDropTarget(targetFromPoint(event.clientY))
-    }
+    updateDropTarget(targetFromPoint(event.clientY))
     ensureScroll()
   }
 
@@ -307,6 +385,13 @@ export function ProcessList({
     if (!dragSourceRef.current) return
     const next = event.relatedTarget as Node | null
     if (next && event.currentTarget.contains(next)) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const stillInside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+    if (stillInside) return
     stopScroll()
     updateDropTarget(null)
   }
@@ -315,12 +400,17 @@ export function ProcessList({
     const sourceId = dragSourceRef.current
     if (!sourceId) return
     event.preventDefault()
+    if (reordering) {
+      clearDrag()
+      return
+    }
+    const currentIds = configs.map((config) => config.id)
     const target = dropTargetRef.current ?? targetFromPoint(event.clientY)
-    const ids = configs.map((config) => config.id)
+    const next = getDragPlacement(currentIds, sourceId, target)
+    const changed = next ? next.orderedIds.some((id, index) => id !== currentIds[index]) : false
     clearDrag()
-    if (!target) return
-    const next = moveProcess(ids, sourceId, target.id, target.position)
-    if (next.some((id, index) => id !== ids[index])) onReorder(next)
+    if (!next || !changed) return
+    onReorder(next.orderedIds)
   }
 
   return (
@@ -332,6 +422,7 @@ export function ProcessList({
       <div
         className="process-list"
         ref={listRef}
+        onDragEnter={handleDragOver}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -344,27 +435,45 @@ export function ProcessList({
             </button>
           </div>
         ) : (
-          configs.map((config) => (
-            <ProcessItem
-              key={config.id}
-              config={config}
-              state={states[config.id] ?? { status: 'stopped' }}
-              selected={config.id === selectedId}
-              now={now}
-              showHandle={configs.length > 1}
-              canDrag={!reordering}
-              dragging={dragSourceId === config.id}
-              dropPosition={dropTarget?.id === config.id ? dropTarget.position : null}
-              onDragStart={(event) => handleDragStart(config.id, event)}
-              onDragEnd={clearDrag}
-              onSelect={() => onSelect(config.id)}
-              onStart={() => onStart(config.id)}
-              onStop={() => onStop(config.id)}
-              onRestart={() => onRestart(config.id)}
-              onEdit={() => onEdit(config)}
-              onDelete={() => onDelete(config)}
-            />
-          ))
+          <>
+            {configs.map((config, index) => (
+              <Fragment key={config.id}>
+                {placement && !placement.inSourceSlot && placement.placeholderIndex === index && (
+                  <div
+                    className="drag-placeholder"
+                    style={dragHeight !== null ? { height: dragHeight } : undefined}
+                    aria-hidden="true"
+                  />
+                )}
+                <ProcessItem
+                  config={config}
+                  state={states[config.id] ?? { status: 'stopped' }}
+                  selected={config.id === selectedId}
+                  now={now}
+                  showHandle={configs.length > 1 || dragSourceId === config.id}
+                  canDrag={!reordering}
+                  dragSlot={dragSourceId === config.id}
+                  inSourceSlot={dragSourceId === config.id && placement?.inSourceSlot === true}
+                  slotHeight={dragHeight}
+                  onDragStart={(event) => handleDragStart(config.id, event)}
+                  onDragEnd={clearDrag}
+                  onSelect={() => onSelect(config.id)}
+                  onStart={() => onStart(config.id)}
+                  onStop={() => onStop(config.id)}
+                  onRestart={() => onRestart(config.id)}
+                  onEdit={() => onEdit(config)}
+                  onDelete={() => onDelete(config)}
+                />
+              </Fragment>
+            ))}
+            {placement && !placement.inSourceSlot && placement.placeholderIndex === configs.length && (
+              <div
+                className="drag-placeholder"
+                style={dragHeight !== null ? { height: dragHeight } : undefined}
+                aria-hidden="true"
+              />
+            )}
+          </>
         )}
       </div>
       <div className="sidebar-foot">关闭窗口后应用仍在菜单栏运行</div>

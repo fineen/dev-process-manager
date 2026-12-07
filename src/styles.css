@@ -185,67 +185,17 @@ button {
 
 .process-item {
   position: relative;
-  padding: 10px 12px;
+  display: flex;
+  align-items: stretch;
   border-bottom: 1px solid #eef0f3;
   border-left: 3px solid transparent;
   cursor: pointer;
 }
 
-.process-item.drag-source {
-  opacity: 0.45;
-}
-
-.process-item.drop-before::before,
-.process-item.drop-after::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--accent);
-  pointer-events: none;
-}
-
-.process-item.drop-before::before {
-  top: 0;
-}
-
-.process-item.drop-after::before {
-  bottom: 0;
-}
-
-.drag-handle {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 16px;
-  font-size: 12px;
-  line-height: 1;
-  color: #9aa1ab;
-  cursor: grab;
-  user-select: none;
-  border-radius: 3px;
-}
-
-.drag-handle:hover {
-  color: #6b7280;
-  background: #eef0f3;
-}
-
-.drag-handle:active {
-  cursor: grabbing;
-}
-
-.drag-handle.disabled {
-  color: #c9ced6;
-  cursor: default;
-}
-
-.drag-handle.disabled:hover {
-  color: #c9ced6;
-  background: transparent;
+.process-content {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
 }
 
 .process-item:hover {
@@ -255,6 +205,76 @@ button {
 .process-item.selected {
   background: #eef4ff;
   border-left-color: var(--accent);
+}
+
+.process-item.drag-slot {
+  border: 0;
+  background: transparent;
+  cursor: default;
+  overflow: hidden;
+}
+
+/* 源手柄必须继续参与渲染，用 opacity 隐藏；visibility/display 隐藏会终止原生拖动会话 */
+.process-item.drag-slot > .drag-block {
+  opacity: 0;
+}
+
+.process-item.drag-slot > .process-content {
+  visibility: hidden;
+}
+
+.process-item.drag-slot:hover {
+  background: transparent;
+}
+
+.drag-block {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  font-size: 13px;
+  line-height: 1;
+  color: #9aa1ab;
+  background: #f7f9fb;
+  border-right: 1px solid #eef0f3;
+  cursor: grab;
+  user-select: none;
+}
+
+.drag-block:hover {
+  color: #6b7280;
+  background: #eef2f7;
+}
+
+.drag-block:active {
+  cursor: grabbing;
+}
+
+.drag-block.disabled {
+  color: #c9ced6;
+  cursor: default;
+}
+
+.drag-block.disabled:hover {
+  color: #c9ced6;
+  background: #f7f9fb;
+}
+
+.drag-placeholder {
+  box-sizing: border-box;
+  border: 2px dashed var(--accent);
+  border-radius: 6px;
+  background: rgba(59, 130, 246, 0.06);
+  pointer-events: none;
+  user-select: none;
+}
+
+.drag-placeholder-in-slot {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
 }
 
 .process-head {
