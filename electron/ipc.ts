@@ -1,5 +1,6 @@
 import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { statSync } from 'node:fs'
+import { validateEnvironment } from '../shared/environment'
 import type { ProcessInput, Result, Settings } from '../shared/types'
 import type { ConfigStore } from './config-store'
 import type { ProcessManager } from './process-manager'
@@ -19,6 +20,8 @@ function validate(input: ProcessInput | undefined): string | null {
   if (!input.name?.trim()) return '请填写进程名称'
   if (!input.cwd?.trim()) return '请选择工作目录'
   if (!input.command?.trim()) return '请填写启动命令'
+  const envError = validateEnvironment(input.env)
+  if (envError) return envError
   try {
     if (!statSync(input.cwd.trim()).isDirectory()) return '工作目录不是文件夹'
   } catch {

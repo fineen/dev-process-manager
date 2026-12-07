@@ -26,6 +26,26 @@ async function waitFor(check: () => boolean, timeout = 10000): Promise<void> {
 }
 
 describe('ProcessManager', () => {
+  it('传递多个环境变量、覆盖继承值并保留空值和特殊字符', async () => {
+    const manager = new ProcessManager(shell)
+    vi.stubEnv('DPM_TEST_VALUE', 'original')
+    vi.stubEnv('DPM_TEST_INHERITED', 'inherited')
+    try {
+      const env = { DPM_TEST_VALUE: ' a=b $HOME "中文" ', DPM_TEST_EMPTY: '', NO_COLOR: '1' }
+      vi.stubEnv('FORCE_COLOR', undefined)
+      manager.start({
+        ...config(`node -e 'console.log(JSON.stringify([process.env.DPM_TEST_VALUE,process.env.DPM_TEST_EMPTY,process.env.DPM_TEST_INHERITED,process.env.NO_COLOR,process.env.FORCE_COLOR]))'`),
+        env
+      })
+      await waitFor(() => manager.getState('p1').status === 'stopped')
+      expect(manager.getLogs('p1')).toEqual([JSON.stringify([env.DPM_TEST_VALUE, '', 'inherited', '1', null])])
+      expect(process.env.DPM_TEST_VALUE).toBe('original')
+    } finally {
+      vi.unstubAllEnvs()
+      await manager.dispose()
+    }
+  })
+
   it('尊重 NO_COLOR，避免强制彩色导致子进程输出警告', async () => {
     const manager = new ProcessManager(shell)
     vi.stubEnv('NO_COLOR', '1')

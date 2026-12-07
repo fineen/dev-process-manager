@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
+import { validateEnvironment } from '../shared/environment'
 import type { PgidRecord, ProcessConfig, ProcessInput, Settings } from '../shared/types'
 
 const MAX_PROCESSES = 200
@@ -35,6 +36,7 @@ function normalize(raw: unknown): Settings {
           name: p.name,
           cwd: p.cwd,
           command: p.command,
+          env: validateEnvironment(p.env) === null ? { ...p.env } : {},
           createdAt: typeof p.createdAt === 'number' ? p.createdAt : Date.now(),
           order: typeof p.order === 'number' ? p.order : index
         }))
@@ -104,6 +106,7 @@ export class ConfigStore {
       name: input.name.trim(),
       cwd: input.cwd.trim(),
       command: input.command.trim(),
+      env: { ...input.env },
       createdAt: Date.now(),
       order
     }
@@ -118,6 +121,7 @@ export class ConfigStore {
     target.name = input.name.trim()
     target.cwd = input.cwd.trim()
     target.command = input.command.trim()
+    target.env = { ...input.env }
     await this.persist()
     return true
   }

@@ -18,6 +18,23 @@ afterEach(async () => {
 })
 
 describe('ConfigStore', () => {
+  it('多个环境变量在添加、修改、清空后均可持久化，保留值中的空格', async () => {
+    const store = new ConfigStore(file)
+    const input = { name: '后端', cwd: dir, command: 'npm start' }
+    const env = { NODE_ENV: 'development', TOKEN: ' a=b $HOME ', EMPTY: '' }
+    const created = await store.addProcess({ ...input, env })
+    const reloaded = new ConfigStore(file)
+    await reloaded.load()
+    expect(reloaded.findProcess(created.id)?.env).toEqual(env)
+
+    await reloaded.updateProcess(created.id, { ...input, env: { PORT: '8080' } })
+    await store.load()
+    expect(store.findProcess(created.id)?.env).toEqual({ PORT: '8080' })
+    await store.updateProcess(created.id, { ...input, env: {} })
+    await reloaded.load()
+    expect(reloaded.findProcess(created.id)?.env).toEqual({})
+  })
+
   it('保存并重新加载进程配置', async () => {
     const store = new ConfigStore(file)
     await store.load()
@@ -30,6 +47,7 @@ describe('ConfigStore', () => {
     const data = reloaded.get()
     expect(data.processes).toHaveLength(1)
     expect(data.processes[0].name).toBe('后端')
+    expect(data.processes[0].env).toEqual({})
     expect(data.ui.autoScroll).toBe(false)
     expect(data.lastRunningIds).toEqual([created.id])
     expect(data.lastPgids[0].pgid).toBe(1234)

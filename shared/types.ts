@@ -3,6 +3,7 @@ export type ProcessConfig = {
   name: string
   cwd: string
   command: string
+  env?: Record<string, string>
   createdAt: number
   order: number
 }
@@ -39,6 +40,7 @@ export type ProcessInput = {
   name: string
   cwd: string
   command: string
+  env?: Record<string, string>
 }
 
 export type Result = { ok: true } | { ok: false; error: string }

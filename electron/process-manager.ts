@@ -82,6 +82,7 @@ export class ProcessManager extends EventEmitter {
 
     let child: ChildProcess
     try {
+      const env = { ...process.env, ...config.env }
       child = spawn(this.shell.path, this.shell.args(command), {
         cwd: config.cwd,
         detached: true,
@@ -89,8 +90,9 @@ export class ProcessManager extends EventEmitter {
         env: {
           ...process.env,
           // 已指定禁用颜色时不再强制开启，避免子进程产生冲突警告。
-          ...(process.env.NO_COLOR === undefined ? { FORCE_COLOR: '1' } : {}),
-          TERM: 'xterm-256color'
+          ...(env.NO_COLOR === undefined ? { FORCE_COLOR: '1' } : {}),
+          TERM: 'xterm-256color',
+          ...config.env
         }
       })
     } catch (err) {
