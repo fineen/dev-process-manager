@@ -60,6 +60,7 @@ export type Api = {
   create: (input: ProcessInput) => Promise<Result>
   update: (id: string, input: ProcessInput) => Promise<Result>
   remove: (id: string) => Promise<Result>
+  reorder: (ids: string[]) => Promise<Result>
   start: (id: string) => Promise<Result>
   stop: (id: string) => Promise<Result>
   restart: (id: string) => Promise<Result>

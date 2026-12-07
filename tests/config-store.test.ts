@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfigStore } from '../electron/config-store'
 
 let dir = ''
@@ -72,4 +72,145 @@ describe('ConfigStore', () => {
     expect(existsSync(`${file}.bak`)).toBe(true)
     expect(await readFile(`${file}.bak`, 'utf8')).toContain('not valid json')
   })
+
+  it('排序后内存与重新加载均保留新顺序，order 连续且其它数据保留', async () => {
+    const store = new ConfigStore(file)
+    await store.load()
+    const input = { cwd: dir, command: 'run' }
+    const a = await store.addProcess({ ...input, name: 'A', env: { TOKEN: ' a=b ' } })
+    const b = await store.addProcess({ ...input, name: 'B' })
+    const c = await store.addProcess({ ...input, name: 'C' })
+    await store.updateUi({ autoScroll: false, selectedId: b.id })
+    await store.setRuntime([a.id], [{ id: a.id, pgid: 4242, command: 'run' }])
+
+    expect(await store.reorderProcesses([c.id, a.id, b.id])).toBe(true)
+    expect(store.get().processes.map((p) => p.id)).toEqual([c.id, a.id, b.id])
+    expect(store.get().processes.map((p) => p.order)).toEqual([0, 1, 2])
+    expect(store.get().ui).toEqual({ autoScroll: false, selectedId: b.id })
+    expect(store.get().lastRunningIds).toEqual([a.id])
+    expect(store.get().lastPgids).toEqual([{ id: a.id, pgid: 4242, command: 'run' }])
+    expect(store.findProcess(a.id)?.env).toEqual({ TOKEN: ' a=b ' })
+
+    const reloaded = new ConfigStore(file)
+    await reloaded.load()
+    expect(reloaded.get().processes.map((p) => p.id)).toEqual([c.id, a.id, b.id])
+    expect(reloaded.get().processes.map((p) => p.order)).toEqual([0, 1, 2])
+
+    const d = await reloaded.addProcess({ ...input, name: 'D' })
+    expect(reloaded.get().processes.map((p) => p.id)).toEqual([c.id, a.id, b.id, d.id])
+    expect(reloaded.get().processes.map((p) => p.order)).toEqual([0, 1, 2, 3])
+
+    const again = new ConfigStore(file)
+    await again.load()
+    expect(again.get().processes.map((p) => p.id)).toEqual([c.id, a.id, b.id, d.id])
+  })
+
+  it('拒绝重复、遗漏、未知 ID 与非字符串内容，且不改变内存和文件', async () => {
+    const store = new ConfigStore(file)
+    await store.load()
+    const input = { cwd: dir, command: 'run' }
+    const a = await store.addProcess({ ...input, name: 'A' })
+    const b = await store.addProcess({ ...input, name: 'B' })
+    const c = await store.addProcess({ ...input, name: 'C' })
+    const before = await readFile(file, 'utf8')
+
+    expect(await store.reorderProcesses([a.id, a.id, c.id])).toBe(false)
+    expect(await store.reorderProcesses([a.id, c.id])).toBe(false)
+    expect(await store.reorderProcesses([])).toBe(false)
+    expect(await store.reorderProcesses([c.id, b.id, a.id, 'unknown'])).toBe(false)
+    expect(await store.reorderProcesses([a.id, b.id, 1 as unknown as string])).toBe(false)
+
+    expect(store.get().processes.map((p) => p.id)).toEqual([a.id, b.id, c.id])
+    expect(store.get().processes.map((p) => p.order)).toEqual([0, 1, 2])
+    expect(await readFile(file, 'utf8')).toBe(before)
+  })
+
+  it('空列表与单项排序成功', async () => {
+    const store = new ConfigStore(file)
+    await store.load()
+    expect(await store.reorderProcesses([])).toBe(true)
+    const a = await store.addProcess({ name: 'A', cwd: dir, command: 'run' })
+    expect(await store.reorderProcesses([a.id])).toBe(true)
+    expect(store.get().processes.map((p) => p.id)).toEqual([a.id])
+    expect(store.get().processes.map((p) => p.order)).toEqual([0])
+  })
+
+  it('写入失败时排序 Promise 拒绝并恢复原顺序，随后可再次排序', async () => {
+    const store = new ConfigStore(file)
+    await store.load()
+    const input = { cwd: dir, command: 'run' }
+    const a = await store.addProcess({ ...input, name: 'A' })
+    const b = await store.addProcess({ ...input, name: 'B' })
+    const c = await store.addProcess({ ...input, name: 'C' })
+
+    const fsPromises = (await import('node:fs')).promises
+    const rename = vi.spyOn(fsPromises, 'rename').mockRejectedValueOnce(new Error('磁盘写入失败'))
+    try {
+      await expect(store.reorderProcesses([c.id, a.id, b.id])).rejects.toThrow('磁盘写入失败')
+    } finally {
+      rename.mockRestore()
+    }
+    expect(store.get().processes.map((p) => p.id)).toEqual([a.id, b.id, c.id])
+    expect(store.get().processes.map((p) => p.order)).toEqual([0, 1, 2])
+
+    const reloaded = new ConfigStore(file)
+    await reloaded.load()
+    expect(reloaded.get().processes.map((p) => p.id)).toEqual([a.id, b.id, c.id])
+
+    expect(await store.reorderProcesses([c.id, a.id, b.id])).toBe(true)
+    expect(store.get().processes.map((p) => p.id)).toEqual([c.id, a.id, b.id])
+  })
+
+  it('排序写入失败期间提交的其他修改不会丢失，失败排序不会覆盖后续更新', async () => {
+    const store = new ConfigStore(file)
+    await store.load()
+    const input = { cwd: dir, command: 'run' }
+    const a = await store.addProcess({ ...input, name: 'A' })
+    const b = await store.addProcess({ ...input, name: 'B' })
+    const c = await store.addProcess({ ...input, name: 'C' })
+
+    const fsPromises = (await import('node:fs')).promises
+    let release: () => void = () => {}
+    const blocked = new Promise<void>((_resolve, reject) => {
+      release = () => reject(new Error('磁盘写入失败'))
+    })
+    const rename = vi.spyOn(fsPromises, 'rename').mockImplementationOnce(() => blocked)
+
+    let reorderError: unknown
+    const reorder = store.reorderProcesses([c.id, b.id, a.id]).catch((error: unknown) => {
+      reorderError = error
+    })
+    await waitFor(() => rename.mock.calls.length > 0)
+
+    const edited = store.updateProcess(a.id, { name: 'A2', cwd: dir, command: 'run2' })
+    const added = store.addProcess({ ...input, name: 'D' })
+    const ui = store.updateUi({ autoScroll: false })
+    const runtime = store.setRuntime([b.id], [{ id: b.id, pgid: 7, command: 'run' }])
+
+    release()
+    await reorder
+    const [, d] = await Promise.all([edited, added, ui, runtime])
+    rename.mockRestore()
+
+    expect(reorderError).toBeInstanceOf(Error)
+    expect(store.get().processes.map((p) => p.id)).toEqual([a.id, b.id, c.id, d.id])
+    expect(store.findProcess(a.id)?.name).toBe('A2')
+    expect(store.get().ui.autoScroll).toBe(false)
+    expect(store.get().lastRunningIds).toEqual([b.id])
+    expect(store.get().lastPgids).toEqual([{ id: b.id, pgid: 7, command: 'run' }])
+
+    const reloaded = new ConfigStore(file)
+    await reloaded.load()
+    expect(reloaded.get().processes.map((p) => p.id)).toEqual(store.get().processes.map((p) => p.id))
+    expect(reloaded.findProcess(a.id)?.name).toBe('A2')
+    expect(reloaded.get().ui.autoScroll).toBe(false)
+  })
 })
+
+async function waitFor(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等待条件超时')
+}

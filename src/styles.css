@@ -184,10 +184,68 @@ button {
 }
 
 .process-item {
+  position: relative;
   padding: 10px 12px;
   border-bottom: 1px solid #eef0f3;
   border-left: 3px solid transparent;
   cursor: pointer;
+}
+
+.process-item.drag-source {
+  opacity: 0.45;
+}
+
+.process-item.drop-before::before,
+.process-item.drop-after::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.process-item.drop-before::before {
+  top: 0;
+}
+
+.process-item.drop-after::before {
+  bottom: 0;
+}
+
+.drag-handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+  font-size: 12px;
+  line-height: 1;
+  color: #9aa1ab;
+  cursor: grab;
+  user-select: none;
+  border-radius: 3px;
+}
+
+.drag-handle:hover {
+  color: #6b7280;
+  background: #eef0f3;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.drag-handle.disabled {
+  color: #c9ced6;
+  cursor: default;
+}
+
+.drag-handle.disabled:hover {
+  color: #c9ced6;
+  background: transparent;
 }
 
 .process-item:hover {

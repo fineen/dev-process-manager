@@ -15,6 +15,10 @@ function fail(error: string): Result {
   return { ok: false, error }
 }
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
 function validate(input: ProcessInput | undefined): string | null {
   if (!input) return '参数无效'
   if (!input.name?.trim()) return '请填写进程名称'
@@ -61,6 +65,17 @@ export function registerIpc({ manager, store, getWindow }: Deps): void {
     const removed = await store.removeProcess(id)
     if (!removed) return fail('进程不存在')
     return { ok: true }
+  })
+
+  ipcMain.handle('processes:reorder', async (_event, ids: unknown): Promise<Result> => {
+    if (!isStringArray(ids) || new Set(ids).size !== ids.length) return fail('参数无效')
+    try {
+      const saved = await store.reorderProcesses(ids)
+      if (!saved) return fail('进程列表已变化，请重试')
+      return { ok: true }
+    } catch {
+      return fail('保存排序失败，请重试')
+    }
   })
 
   ipcMain.handle('processes:start', async (_event, id: string): Promise<Result> => {

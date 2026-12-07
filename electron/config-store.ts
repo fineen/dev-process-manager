@@ -65,7 +65,7 @@ function normalize(raw: unknown): Settings {
 
 export class ConfigStore {
   private data: Settings = defaultSettings()
-  private queue: Promise<void> = Promise.resolve()
+  private queue: Promise<unknown> = Promise.resolve()
   private warning?: string
 
   constructor(private readonly filePath: string) {}
@@ -100,66 +100,120 @@ export class ConfigStore {
   }
 
   async addProcess(input: ProcessInput): Promise<ProcessConfig> {
-    const order = this.data.processes.reduce((max, p) => Math.max(max, p.order), -1) + 1
-    const config: ProcessConfig = {
-      id: crypto.randomUUID(),
-      name: input.name.trim(),
-      cwd: input.cwd.trim(),
-      command: input.command.trim(),
-      env: { ...input.env },
-      createdAt: Date.now(),
-      order
-    }
-    this.data.processes.push(config)
-    await this.persist()
-    return config
+    return this.enqueue(async () => {
+      const order = this.data.processes.reduce((max, p) => Math.max(max, p.order), -1) + 1
+      const config: ProcessConfig = {
+        id: crypto.randomUUID(),
+        name: input.name.trim(),
+        cwd: input.cwd.trim(),
+        command: input.command.trim(),
+        env: { ...input.env },
+        createdAt: Date.now(),
+        order
+      }
+      this.data.processes.push(config)
+      await this.persist()
+      return config
+    })
   }
 
   async updateProcess(id: string, input: ProcessInput): Promise<boolean> {
-    const target = this.findProcess(id)
-    if (!target) return false
-    target.name = input.name.trim()
-    target.cwd = input.cwd.trim()
-    target.command = input.command.trim()
-    target.env = { ...input.env }
-    await this.persist()
-    return true
+    return this.enqueue(async () => {
+      const target = this.findProcess(id)
+      if (!target) return false
+      target.name = input.name.trim()
+      target.cwd = input.cwd.trim()
+      target.command = input.command.trim()
+      target.env = { ...input.env }
+      await this.persist()
+      return true
+    })
   }
 
   async removeProcess(id: string): Promise<boolean> {
-    const before = this.data.processes.length
-    this.data.processes = this.data.processes.filter((p) => p.id !== id)
-    this.data.lastRunningIds = this.data.lastRunningIds.filter((v) => v !== id)
-    this.data.lastPgids = this.data.lastPgids.filter((v) => v.id !== id)
-    if (this.data.ui.selectedId === id) this.data.ui.selectedId = undefined
-    if (this.data.processes.length === before) return false
-    await this.persist()
-    return true
+    return this.enqueue(async () => {
+      const before = this.data.processes.length
+      this.data.processes = this.data.processes.filter((p) => p.id !== id)
+      this.data.lastRunningIds = this.data.lastRunningIds.filter((v) => v !== id)
+      this.data.lastPgids = this.data.lastPgids.filter((v) => v.id !== id)
+      if (this.data.ui.selectedId === id) this.data.ui.selectedId = undefined
+      if (this.data.processes.length === before) return false
+      await this.persist()
+      return true
+    })
   }
 
   async setRuntime(lastRunningIds: string[], lastPgids: PgidRecord[]): Promise<void> {
-    this.data.lastRunningIds = lastRunningIds
-    this.data.lastPgids = lastPgids
-    await this.persist()
+    return this.enqueue(async () => {
+      this.data.lastRunningIds = lastRunningIds
+      this.data.lastPgids = lastPgids
+      await this.persist()
+    })
   }
 
   async updateUi(ui: Partial<Settings['ui']>): Promise<void> {
-    this.data.ui = { ...this.data.ui, ...ui }
-    await this.persist()
+    return this.enqueue(async () => {
+      this.data.ui = { ...this.data.ui, ...ui }
+      await this.persist()
+    })
   }
 
-  private persist(): Promise<void> {
+  async reorderProcesses(ids: string[]): Promise<boolean> {
+    return this.enqueue(async () => {
+      if (!this.isCompleteOrder(ids)) return false
+      const byId = new Map(this.data.processes.map((p) => [p.id, p]))
+      const previous = this.data.processes
+      const previousOrders = previous.map((p) => p.order)
+      const next = ids.map((id) => byId.get(id) as ProcessConfig)
+      next.forEach((config, index) => {
+        config.order = index
+      })
+      this.data.processes = next
+      try {
+        await this.writeAtomically()
+        return true
+      } catch (error) {
+        previous.forEach((config, index) => {
+          config.order = previousOrders[index]
+        })
+        this.data.processes = previous
+        throw error
+      }
+    })
+  }
+
+  private isCompleteOrder(ids: string[]): boolean {
+    if (!Array.isArray(ids)) return false
+    if (!ids.every((id) => typeof id === 'string')) return false
+    if (ids.length !== this.data.processes.length) return false
+    if (new Set(ids).size !== ids.length) return false
+    const current = new Set(this.data.processes.map((p) => p.id))
+    return ids.every((id) => current.has(id))
+  }
+
+  private enqueue<T>(task: () => Promise<T> | T): Promise<T> {
+    const result = this.queue.then(task)
+    // 单个任务失败不能中断后续队列
+    this.queue = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
+  }
+
+  private async persist(): Promise<void> {
+    try {
+      await this.writeAtomically()
+    } catch {
+      // 写入失败不阻塞后续操作，下一次写入会重试
+    }
+  }
+
+  private async writeAtomically(): Promise<void> {
     const json = JSON.stringify(this.data, null, 2)
-    this.queue = this.queue
-      .then(async () => {
-        await fs.mkdir(dirname(this.filePath), { recursive: true })
-        const tmp = `${this.filePath}.tmp`
-        await fs.writeFile(tmp, json, 'utf8')
-        await fs.rename(tmp, this.filePath)
-      })
-      .catch(() => {
-        // 写入失败不阻塞后续操作，下一次写入会重试
-      })
-    return this.queue
+    await fs.mkdir(dirname(this.filePath), { recursive: true })
+    const tmp = `${this.filePath}.tmp`
+    await fs.writeFile(tmp, json, 'utf8')
+    await fs.rename(tmp, this.filePath)
   }
 }

@@ -20,9 +20,11 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | undefined>()
   const [now, setNow] = useState(() => Date.now())
+  const [reordering, setReordering] = useState(false)
 
   const lineId = useRef(0)
   const toastTimer = useRef<number | null>(null)
+  const reorderLock = useRef(false)
 
   const showToast = useCallback((message: string) => {
     setToast(message)
@@ -132,6 +134,42 @@ export default function App() {
     }
   }
 
+  const handleReorder = useCallback(
+    async (ids: string[]): Promise<void> => {
+      if (reorderLock.current) return
+      reorderLock.current = true
+      setReordering(true)
+      try {
+        const result = await window.api.reorder(ids)
+        if (!result.ok) {
+          showToast(result.error)
+          try {
+            await refresh()
+          } catch {
+            // 刷新失败时保留当前列表，下次刷新继续使用主进程数据
+          }
+          return
+        }
+        try {
+          await refresh()
+        } catch {
+          showToast('排序已保存，刷新列表失败，请重试')
+        }
+      } catch {
+        showToast('保存排序失败，请重试')
+        try {
+          await refresh()
+        } catch {
+          // 刷新失败时保留当前列表
+        }
+      } finally {
+        reorderLock.current = false
+        setReordering(false)
+      }
+    },
+    [refresh, showToast]
+  )
+
   const selectedConfig = configs.find((config) => config.id === selectedId)
 
   return (
@@ -151,6 +189,7 @@ export default function App() {
           states={states}
           selectedId={selectedId}
           now={now}
+          reordering={reordering}
           onSelect={select}
           onStart={(id) => {
             select(id)
@@ -164,6 +203,7 @@ export default function App() {
           onEdit={(process) => setDialog({ mode: 'edit', process })}
           onDelete={(process) => void deleteProcess(process)}
           onAdd={() => setDialog({ mode: 'create' })}
+          onReorder={(ids) => void handleReorder(ids)}
         />
 
         <LogPanel

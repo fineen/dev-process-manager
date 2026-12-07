@@ -6,6 +6,7 @@ const api: Api = {
   create: (input: ProcessInput) => ipcRenderer.invoke('processes:create', input),
   update: (id: string, input: ProcessInput) => ipcRenderer.invoke('processes:update', id, input),
   remove: (id: string) => ipcRenderer.invoke('processes:delete', id),
+  reorder: (ids: string[]) => ipcRenderer.invoke('processes:reorder', ids),
   start: (id: string) => ipcRenderer.invoke('processes:start', id),
   stop: (id: string) => ipcRenderer.invoke('processes:stop', id),
   restart: (id: string) => ipcRenderer.invoke('processes:restart', id),
