@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProcessConfig } from '../shared/types'
 import { parsePorts, ProcessManager, type Shell } from '../electron/process-manager'
 
@@ -26,6 +26,20 @@ async function waitFor(check: () => boolean, timeout = 10000): Promise<void> {
 }
 
 describe('ProcessManager', () => {
+  it('尊重 NO_COLOR，避免强制彩色导致子进程输出警告', async () => {
+    const manager = new ProcessManager(shell)
+    vi.stubEnv('NO_COLOR', '1')
+    vi.stubEnv('FORCE_COLOR', undefined)
+    try {
+      manager.start(config(`node -e "console.log('NO_COLOR='+process.env.NO_COLOR);console.log('FORCE_COLOR='+process.env.FORCE_COLOR)"`))
+      await waitFor(() => manager.getState('p1').status === 'stopped')
+      expect(manager.getLogs('p1')).toEqual(['NO_COLOR=1', 'FORCE_COLOR=undefined'])
+    } finally {
+      vi.unstubAllEnvs()
+      await manager.dispose()
+    }
+  })
+
   it('启动后进入 running 并捕获日志，停止后回到 stopped', async () => {
     const manager = new ProcessManager(shell)
     const result = manager.start(config(`node -e "console.log('hello'); setInterval(() => {}, 1000)"`))
@@ -61,7 +75,6 @@ describe('ProcessManager', () => {
     const manager = new ProcessManager(shell)
     manager.start(config(`node -e "for (let i = 0; i < 5100; i++) console.log(i)"`))
     await waitFor(() => manager.getState('p1').status === 'stopped')
-    await new Promise((resolve) => setTimeout(resolve, 200))
     const lines = manager.getLogs('p1')
     expect(lines).toHaveLength(5000)
     expect(lines[lines.length - 1]).toContain('5099')
