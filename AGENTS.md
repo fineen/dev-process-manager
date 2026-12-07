@@ -2,6 +2,19 @@
 
 本文件面向在本仓库工作的 AI 编码代理，说明项目约定与注意事项。
 
+## Superpowers 开发流程
+
+在本仓库开展开发工作时，必须遵循 Superpowers 开发流程，并按任务类型读取、使用对应技能：
+
+- 开始任务前先使用 `superpowers:using-superpowers`，识别适用技能；以当前环境中的 `SKILL.md` 为准，不凭记忆跳过流程。
+- 新功能或行为变更先使用 `superpowers:brainstorming` 明确需求与设计；多步骤任务使用 `superpowers:writing-plans` 制定可执行计划，再按计划实施。
+- 功能开发与缺陷修复使用 `superpowers:test-driven-development`，先编写并验证失败测试，再实现并重构；遇到错误或测试失败时，先使用 `superpowers:systematic-debugging` 定位根因。
+- 需要隔离开发时使用 `superpowers:using-git-worktrees`；执行计划时按实际条件使用 `superpowers:executing-plans` 或 `superpowers:subagent-driven-development`。
+- 完成实现后使用 `superpowers:requesting-code-review`；处理审查意见时使用 `superpowers:receiving-code-review`，先核实问题再修改。
+- 宣告完成、提交或创建 PR 前，使用 `superpowers:verification-before-completion`，实际运行本文件要求的检查并确认结果；需要收尾集成时使用 `superpowers:finishing-a-development-branch`。
+
+Superpowers 流程与本文件中的架构、中文文案及测试要求共同适用。若所需技能不可用，应明确说明限制，不得声称已执行该技能。
+
 ## 项目概览
 
 macOS 开发进程管理器（Electron + React + TypeScript + electron-vite）。主进程负责子进程生命周期、日志缓冲、配置持久化、托盘；渲染进程负责界面。
