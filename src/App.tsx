@@ -152,9 +152,15 @@ export default function App() {
           selectedId={selectedId}
           now={now}
           onSelect={select}
-          onStart={(id) => void run(() => window.api.start(id))}
+          onStart={(id) => {
+            select(id)
+            void run(() => window.api.start(id))
+          }}
           onStop={(id) => void run(() => window.api.stop(id))}
-          onRestart={(id) => void run(() => window.api.restart(id))}
+          onRestart={(id) => {
+            select(id)
+            void run(() => window.api.restart(id))
+          }}
           onEdit={(process) => setDialog({ mode: 'edit', process })}
           onDelete={(process) => void deleteProcess(process)}
           onAdd={() => setDialog({ mode: 'create' })}
