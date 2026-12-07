@@ -86,7 +86,12 @@ export class ProcessManager extends EventEmitter {
         cwd: config.cwd,
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, FORCE_COLOR: '1', TERM: 'xterm-256color' }
+        env: {
+          ...process.env,
+          // 已指定禁用颜色时不再强制开启，避免子进程产生冲突警告。
+          ...(process.env.NO_COLOR === undefined ? { FORCE_COLOR: '1' } : {}),
+          TERM: 'xterm-256color'
+        }
       })
     } catch (err) {
       return this.fail(config.id, `启动失败：${(err as Error).message}`)

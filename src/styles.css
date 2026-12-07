@@ -240,6 +240,10 @@ button {
   color: #c0392b;
 }
 
+.process-pid {
+  user-select: text;
+}
+
 .process-ports {
   display: flex;
   flex-wrap: wrap;
@@ -248,6 +252,7 @@ button {
 }
 
 .port-chip {
+  white-space: nowrap;
   padding: 1px 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10.5px;

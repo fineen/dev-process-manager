@@ -46,10 +46,15 @@ function ProcessItem({
       <div className="process-command" title={config.command}>
         {config.command}
       </div>
-      {state.ports && state.ports.length > 0 && (
-        <div className="process-ports" title="监听端口">
-          {state.ports.map((port) => (
-            <span key={port} className="port-chip">
+      {(state.pid !== undefined || (state.ports && state.ports.length > 0)) && (
+        <div className="process-ports">
+          {state.pid !== undefined && (
+            <span className="port-chip process-pid" title="进程 ID">
+              PID: {state.pid}
+            </span>
+          )}
+          {state.ports?.map((port) => (
+            <span key={port} className="port-chip" title="监听端口">
               :{port}
             </span>
           ))}
