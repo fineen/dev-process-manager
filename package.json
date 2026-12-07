@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "icons": "node scripts/generate-icons.mjs",
-    "dist": "npm run icons && electron-vite build && electron-builder --mac --arm64"
+    "dist": "npm run icons && electron-vite build && electron-builder --mac"
   },
   "dependencies": {
     "ansi_up": "^6.0.2",

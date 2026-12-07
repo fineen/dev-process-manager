@@ -32,8 +32,13 @@ npm run build    # 构建到 out/
 ## 打包安装
 
 ```bash
-npm run dist     # 生成 release/DevProcessManager-<version>-arm64.dmg
+npm run dist     # 同时生成 Apple Silicon（arm64）和 Intel（x64）安装包
 ```
+
+安装包输出到 `release/`：
+
+- `DevProcessManager-<version>-arm64.dmg`：适用于 Apple Silicon（M 系列）芯片
+- `DevProcessManager-<version>-x64.dmg`：适用于 Intel 芯片
 
 打开 dmg 把应用拖入「应用程序」。当前未做 Apple 代码签名，首次启动需右键 →「打开」，或执行：
 
@@ -63,6 +68,6 @@ docs/superpowers/specs/  设计文档
 
 ## 已知限制
 
-- 仅支持 macOS（打包目标为 arm64）
+- 仅支持 macOS（支持 arm64 和 x64）
 - 日志仅保存在内存中，每个进程最多 5000 行，重启应用后清空
 - 应用不签名，分发到其他机器时需手动解除隔离
