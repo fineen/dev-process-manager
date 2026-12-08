@@ -8,7 +8,9 @@ const MAX_LINES = 5000
 const FLUSH_MS = 100
 const STOP_TIMEOUT_MS = 5000
 const PORT_SCAN_MS = 2000
+const USAGE_MS = 10000
 const LSOF_PATH = '/usr/sbin/lsof'
+const PS_PATH = '/bin/ps'
 
 export type Shell = {
   path: string
@@ -52,12 +54,35 @@ export function parsePorts(output: string): number[] {
   return [...ports].sort((a, b) => a - b)
 }
 
+/** 解析 ps -axo pgid=,pcpu=,rss= 输出，按 pgid 聚合 CPU（百分比）与 RSS（KB 转字节） */
+export function parseUsage(output: string): Map<number, { cpu: number; rssBytes: number }> {
+  const usage = new Map<number, { cpu: number; rssBytes: number }>()
+  for (const raw of output.split('\n')) {
+    const cols = raw.trim().split(/\s+/)
+    if (cols.length < 3) continue
+    const pgid = Number.parseInt(cols[0], 10)
+    if (!Number.isInteger(pgid) || pgid <= 0) continue
+    const cpu = Number.parseFloat(cols[1]) || 0
+    const rssKB = Number.parseInt(cols[2], 10) || 0
+    const entry = usage.get(pgid) ?? { cpu: 0, rssBytes: 0 }
+    entry.cpu += cpu
+    entry.rssBytes += rssKB * 1024
+    usage.set(pgid, entry)
+  }
+  return usage
+}
+
 export class ProcessManager extends EventEmitter {
   private items = new Map<string, Managed>()
   private portTimer: NodeJS.Timeout | null = null
   private scanningPorts = false
+  private usageTimer: NodeJS.Timeout | null = null
+  private samplingUsage = false
 
-  constructor(private readonly shell: Shell = defaultShell) {
+  constructor(
+    private readonly shell: Shell = defaultShell,
+    private readonly usageMs: number = USAGE_MS
+  ) {
     super()
   }
 
@@ -106,6 +131,7 @@ export class ProcessManager extends EventEmitter {
       managed.state = { status: 'running', pid: child.pid, startedAt: managed.state.startedAt ?? Date.now() }
       this.emitState(config.id)
       this.ensurePortTimer()
+      this.ensureUsageTimer()
     })
 
     child.stdout?.on('data', (chunk: Buffer) => this.consume(config.id, managed, 'out', chunk))
@@ -117,6 +143,7 @@ export class ProcessManager extends EventEmitter {
       managed.state = { status: 'crashed', error: err.message, startedAt: managed.state.startedAt }
       this.emitState(config.id)
       this.stopPortTimerIfIdle()
+      this.stopUsageTimerIfIdle()
     })
 
     child.on('exit', (code, signal) => {
@@ -144,6 +171,7 @@ export class ProcessManager extends EventEmitter {
       }
       this.emitState(config.id)
       this.stopPortTimerIfIdle()
+      this.stopUsageTimerIfIdle()
     })
 
     return { ok: true }
@@ -235,6 +263,46 @@ export class ProcessManager extends EventEmitter {
     this.portTimer = null
   }
 
+  private ensureUsageTimer(): void {
+    if (this.usageTimer) return
+    this.usageTimer = setInterval(() => void this.scanUsage(), this.usageMs)
+    this.usageTimer.unref?.()
+  }
+
+  private stopUsageTimerIfIdle(): void {
+    if ([...this.items.values()].some((managed) => managed.child)) return
+    if (!this.usageTimer) return
+    clearInterval(this.usageTimer)
+    this.usageTimer = null
+  }
+
+  /** 一次 ps 调用采集所有运行中进程组的 CPU 与 RSS，按 pgid（即组长 pid）聚合 */
+  private async scanUsage(): Promise<void> {
+    if (this.samplingUsage) return
+    this.samplingUsage = true
+    try {
+      const targets = [...this.items.entries()]
+        .filter(([, managed]) => managed.child && managed.state.status === 'running' && typeof managed.state.pid === 'number')
+        .map(([id, managed]) => ({ id, managed, child: managed.child }))
+      if (targets.length === 0) return
+      const usage = await new Promise<Map<number, { cpu: number; rssBytes: number }>>((resolve) => {
+        execFile(PS_PATH, ['-axo', 'pgid=,pcpu=,rss='], { timeout: 2000 }, (error, stdout) => {
+          if (error && !stdout) return resolve(new Map())
+          resolve(parseUsage(stdout))
+        })
+      })
+      for (const { id, managed, child } of targets) {
+        if (managed.child !== child) continue
+        const entry = usage.get(managed.state.pid as number) ?? { cpu: 0, rssBytes: 0 }
+        if (managed.state.cpu === entry.cpu && managed.state.mem === entry.rssBytes) continue
+        managed.state = { ...managed.state, cpu: entry.cpu, mem: entry.rssBytes }
+        this.emitState(id)
+      }
+    } finally {
+      this.samplingUsage = false
+    }
+  }
+
   private async scanPorts(): Promise<void> {
     if (this.scanningPorts) return
     this.scanningPorts = true
@@ -276,6 +344,10 @@ export class ProcessManager extends EventEmitter {
     if (this.portTimer) {
       clearInterval(this.portTimer)
       this.portTimer = null
+    }
+    if (this.usageTimer) {
+      clearInterval(this.usageTimer)
+      this.usageTimer = null
     }
     for (const managed of this.items.values()) {
       if (managed.flushTimer) clearTimeout(managed.flushTimer)

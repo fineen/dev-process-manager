@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type DragEvent } from 'react'
 import type { ProcessConfig, RuntimeState } from '../../shared/types'
-import { formatDuration, statusClass, statusLabel } from '../lib/format'
+import { formatDuration, formatMemory, statusClass, statusLabel } from '../lib/format'
 import { getDragPlacement, type DragTarget } from '../lib/process-drag'
 
 const DRAG_TYPE = 'application/x-process-id'
@@ -91,11 +91,21 @@ function ProcessItem({
         <div className="process-command" title={config.command}>
           {config.command}
         </div>
-        {(state.pid !== undefined || (state.ports && state.ports.length > 0)) && (
+        {(state.pid !== undefined || (state.ports && state.ports.length > 0) || state.cpu !== undefined || state.mem !== undefined) && (
           <div className="process-ports">
             {state.pid !== undefined && (
               <span className="port-chip process-pid" title="进程 ID">
                 PID: {state.pid}
+              </span>
+            )}
+            {state.cpu !== undefined && (
+              <span className="port-chip" title="进程组 CPU 用量">
+                CPU: {state.cpu.toFixed(1)}%
+              </span>
+            )}
+            {state.mem !== undefined && (
+              <span className="port-chip" title="进程组内存用量（RSS）">
+                RSS: {formatMemory(state.mem)}
               </span>
             )}
             {state.ports?.map((port) => (

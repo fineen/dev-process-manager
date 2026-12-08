@@ -17,6 +17,10 @@ export type RuntimeState = {
   exitCode?: number
   error?: string
   ports?: number[]
+  /** 进程组 CPU 百分比之和 */
+  cpu?: number
+  /** 进程组 RSS 内存，单位字节 */
+  mem?: number
 }
 
 export type PgidRecord = {
