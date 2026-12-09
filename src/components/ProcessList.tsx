@@ -7,6 +7,8 @@ const DRAG_TYPE = 'application/x-process-id'
 const SCROLL_EDGE = 32
 const SCROLL_STEP = 8
 
+type StatusFilter = 'all' | 'running' | 'stopped'
+
 type ItemProps = {
   config: ProcessConfig
   state: RuntimeState
@@ -206,13 +208,26 @@ export function ProcessList({
   const [dragSourceId, setDragSourceId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DragTarget | null>(null)
   const [dragHeight, setDragHeight] = useState<number | null>(null)
+  const [filter, setFilter] = useState<StatusFilter>('all')
 
-  const runningCount = configs.filter((config) => {
-    const status = states[config.id]?.status
+  const isRunning = (id: string): boolean => {
+    const status = states[id]?.status
     return status === 'running' || status === 'starting'
-  }).length
+  }
 
-  const ids = configs.map((config) => config.id)
+  const runningCount = configs.filter((config) => isRunning(config.id)).length
+  const stoppedCount = configs.length - runningCount
+  const visibleConfigs = configs.filter((config) => {
+    if (filter === 'all') return true
+    return filter === 'running' ? isRunning(config.id) : !isRunning(config.id)
+  })
+  const filters: Array<{ key: StatusFilter; label: string; count: number }> = [
+    { key: 'all', label: '全部', count: configs.length },
+    { key: 'running', label: '运行中', count: runningCount },
+    { key: 'stopped', label: '已停止', count: stoppedCount }
+  ]
+
+  const ids = visibleConfigs.map((config) => config.id)
   const placement = dragSourceId ? getDragPlacement(ids, dragSourceId, dropTarget) : null
 
   const updateDropTarget = (target: DragTarget | null): void => {
@@ -414,20 +429,44 @@ export function ProcessList({
       clearDrag()
       return
     }
-    const currentIds = configs.map((config) => config.id)
+    const currentIds = visibleConfigs.map((config) => config.id)
     const target = dropTargetRef.current ?? targetFromPoint(event.clientY)
     const next = getDragPlacement(currentIds, sourceId, target)
     const changed = next ? next.orderedIds.some((id, index) => id !== currentIds[index]) : false
     clearDrag()
     if (!next || !changed) return
-    onReorder(next.orderedIds)
+    if (filter === 'all') {
+      onReorder(next.orderedIds)
+      return
+    }
+    // 筛选状态下仅调整可见进程的相对顺序，再合并回完整顺序
+    const visibleIds = new Set(currentIds)
+    const queue = [...next.orderedIds]
+    onReorder(configs.map((config) => (visibleIds.has(config.id) ? (queue.shift() ?? config.id) : config.id)))
   }
 
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
-        <span>进程（{configs.length}）</span>
-        <span>运行中 {runningCount}</span>
+        <span className="sidebar-title">进程：</span>
+        <div className="sidebar-filters" role="group" aria-label="按状态筛选进程">
+          {filters.map((item, index) => (
+            <Fragment key={item.key}>
+              {index > 0 && (
+                <span className="filter-divider" aria-hidden="true">
+                  |
+                </span>
+              )}
+              <button
+                className={`filter-tab${filter === item.key ? ' active' : ''}`}
+                aria-pressed={filter === item.key}
+                onClick={() => setFilter(item.key)}
+              >
+                {item.label}({item.count})
+              </button>
+            </Fragment>
+          ))}
+        </div>
       </div>
       <div
         className="process-list"
@@ -444,9 +483,13 @@ export function ProcessList({
               + 添加第一个进程
             </button>
           </div>
+        ) : visibleConfigs.length === 0 ? (
+          <div className="sidebar-empty">
+            <p>当前状态下暂无进程</p>
+          </div>
         ) : (
           <>
-            {configs.map((config, index) => (
+            {visibleConfigs.map((config, index) => (
               <Fragment key={config.id}>
                 {placement && !placement.inSourceSlot && placement.placeholderIndex === index && (
                   <div
@@ -460,7 +503,7 @@ export function ProcessList({
                   state={states[config.id] ?? { status: 'stopped' }}
                   selected={config.id === selectedId}
                   now={now}
-                  showHandle={configs.length > 1 || dragSourceId === config.id}
+                  showHandle={visibleConfigs.length > 1 || dragSourceId === config.id}
                   canDrag={!reordering}
                   dragSlot={dragSourceId === config.id}
                   inSourceSlot={dragSourceId === config.id && placement?.inSourceSlot === true}
@@ -476,7 +519,7 @@ export function ProcessList({
                 />
               </Fragment>
             ))}
-            {placement && !placement.inSourceSlot && placement.placeholderIndex === configs.length && (
+            {placement && !placement.inSourceSlot && placement.placeholderIndex === visibleConfigs.length && (
               <div
                 className="drag-placeholder"
                 style={dragHeight !== null ? { height: dragHeight } : undefined}

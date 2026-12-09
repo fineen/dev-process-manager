@@ -150,12 +150,51 @@ button {
 
 .sidebar-head {
   display: flex;
-  justify-content: space-between;
-  padding: 10px 14px;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px 8px 14px;
   font-size: 11px;
   letter-spacing: 0.06em;
   color: var(--muted);
   border-bottom: 1px solid #eef0f3;
+}
+
+.sidebar-title {
+  flex-shrink: 0;
+}
+
+.sidebar-filters {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.filter-divider {
+  color: #d3d7dd;
+}
+
+.filter-tab {
+  padding: 3px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.filter-tab:hover {
+  color: var(--text);
+  background: #eef1f5;
+}
+
+.filter-tab.active {
+  color: var(--accent);
+  background: #e8f0fe;
+  font-weight: 600;
 }
 
 .process-list {
