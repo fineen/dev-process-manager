@@ -2,31 +2,11 @@
 
 本文件面向在本仓库工作的 AI 编码代理，说明项目约定与注意事项。
 
-## Superpowers 开发流程
+## 开发工作流
 
-在本仓库开展开发工作时，必须遵循 Superpowers 开发流程，并按任务类型读取、使用对应技能：
-
-- 开始任务前先使用 `superpowers:using-superpowers`，识别适用技能；以当前环境中的 `SKILL.md` 为准，不凭记忆跳过流程。
-- 新功能或行为变更先使用 `superpowers:brainstorming` 明确需求与设计；多步骤任务使用 `superpowers:writing-plans` 制定可执行计划，再按计划实施。
-- 功能开发与缺陷修复使用 `superpowers:test-driven-development`，先编写并验证失败测试，再实现并重构；遇到错误或测试失败时，先使用 `superpowers:systematic-debugging` 定位根因。
-- 需要隔离开发时使用 `superpowers:using-git-worktrees`；执行计划时按实际条件使用 `superpowers:executing-plans` 或 `superpowers:subagent-driven-development`。
-- 完成实现后使用 `superpowers:requesting-code-review`；处理审查意见时使用 `superpowers:receiving-code-review`，先核实问题再修改。
-- 宣告完成、提交或创建 PR 前，使用 `superpowers:verification-before-completion`，实际运行本文件要求的检查并确认结果；需要收尾集成时使用 `superpowers:finishing-a-development-branch`。
-
-### 各节点人工确认
-
-Superpowers 开发流程中，技能识别完成、创建隔离工作区前，以及每个实施任务开始前和完成后，无需人工确认；下列节点仍必须经人工明确确认后，才能进入下一节点，不得连续自动推进：
-
-- 需求澄清、方案选择、设计文档分别提交人工确认；设计未经确认，不得编写实现代码。
-- 实施计划制定后，提交任务拆分、执行方式与验证方案，等待人工确认后开始执行。
-- TDD 的失败测试、最小实现、重构各阶段完成后，提交测试证据或改动结果，等待人工确认后进入下一阶段。
-- 遇到错误或测试失败时，先定位根因，将根因与修复方案提交人工确认后再修改；修复结果也须人工确认。
-- 代码审查完成后，提交审查结论；存在审查意见时，先提交核实结果与修改方案，经人工确认后修改，并在修改完成后再次确认。
-- 最终验证完成后，提交实际检查结果供人工确认；提交代码、创建 PR、合并或其他收尾集成操作，须分别获得人工明确确认后执行。
-
-每次请求确认时，应展示当前节点的具体产物、验证证据及下一步操作，并暂停依赖该确认的后续工作。用户未回复、等待超时、先前对其他节点的确认，以及最初提出开发需求，均不得视为当前节点已获确认。用户明确要求跳过或合并特定确认节点时，仅在其指定范围内执行。
-
-Superpowers 流程与本文件中的架构、中文文案及测试要求共同适用。若所需技能不可用，应明确说明限制，不得声称已执行该技能。
+- 开发新功能使用 superpowers 工作流，一般按 `brainstorming → writing-plans → executing-plans` 执行；开发完毕后由人类进行代码提交和合并。
+- 使用 superpowers 开发工作流时，只有在对话设置中开启了“新建工作树”，或用户在对话中明确要求新建工作树时，才使用 worktree；否则不新建或切换 worktree，直接在当前主工作空间执行。此规则优先于 superpowers 技能中默认创建或使用工作树的要求。
+- 技能模板中的自动提交、频繁提交和合并步骤统一改为交由人类操作；设计文档、实施计划和代码均由人类提交和合并。
 
 ## 项目概览
 

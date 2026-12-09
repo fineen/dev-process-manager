@@ -127,7 +127,7 @@ function ProcessItem({
               </button>
             </>
           ) : (
-            <button className="btn btn-sm btn-start" onClick={onStart} disabled={busy}>
+            <button className="btn btn-sm" onClick={onStart} disabled={busy}>
               ▶ 启动
             </button>
           )}
