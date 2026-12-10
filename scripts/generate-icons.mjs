@@ -78,53 +78,71 @@ function sdSegment(x, y, ax, ay, bx, by) {
   return Math.hypot(pax - bax * h, pay - bay * h)
 }
 
+// 按 1024 设计稿等比绘制；内容区 824，四周留白 100，符合 macOS 图标网格
+const DESIGN = 1024
+const BODY_SIZE = 824
+const BODY_RADIUS = 185
+const CONTENT_WIDTH = 452
+
 function drawIcon(size) {
   const px = new Uint8ClampedArray(size * size * 4)
-  const radius = size * 0.22
+  const k = size / DESIGN
   const cx = size / 2
   const cy = size / 2
-  const half = size / 2
+  const bodyHalf = (BODY_SIZE / 2) * k
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const sdf = sdRoundRect(x + 0.5, y + 0.5, cx, cy, half, half, radius)
+      const sdf = sdRoundRect(x + 0.5, y + 0.5, cx, cy, bodyHalf, bodyHalf, BODY_RADIUS * k)
       const coverage = Math.min(1, Math.max(0, 0.5 - sdf))
       if (coverage <= 0) continue
-      const t = y / size
+      const t = Math.min(1, Math.max(0, (y - (cy - bodyHalf)) / (bodyHalf * 2)))
       const color = [
-        Math.round(38 + (15 - 38) * t),
-        Math.round(50 + (23 - 50) * t),
-        Math.round(68 + (42 - 68) * t)
+        Math.round(48 + (13 - 48) * t),
+        Math.round(63 + (22 - 63) * t),
+        Math.round(92 + (40 - 92) * t)
       ]
       blend(px, size, x, y, color, coverage)
     }
   }
 
-  const thickness = size * 0.055
-  const ax = size * 0.33
-  const ay = size * 0.32
-  const mx = size * 0.56
-  const my = size * 0.5
-  const bx = size * 0.33
-  const by = size * 0.68
+  // 进程列表：圆点表示状态（running / starting / stopped），右侧长条表示进程
+  const rows = [
+    { width: CONTENT_WIDTH, dot: [34, 197, 94], barAlpha: 0.92 },
+    { width: 366, dot: [56, 189, 248], barAlpha: 0.48 },
+    { width: 286, dot: [100, 116, 139], barAlpha: 0.38 }
+  ]
+  const rowH = 92 * k
+  const gap = 84 * k
+  const x0 = cx - ((CONTENT_WIDTH / 2) * k)
+  const totalH = rows.length * rowH + (rows.length - 1) * gap
+  let rowY = cy - totalH / 2
 
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const px0 = x + 0.5
-      const py0 = y + 0.5
-      const d = Math.min(sdSegment(px0, py0, ax, ay, mx, my), sdSegment(px0, py0, mx, my, bx, by))
-      const coverage = Math.min(1, Math.max(0, thickness / 2 - d + 0.5))
-      blend(px, size, x, y, [246, 249, 252], coverage)
-    }
-  }
+  for (const row of rows) {
+    const midY = rowY + rowH / 2
+    const dotR = 26 * k
+    const dotX = x0 + dotR
+    const barX = x0 + dotR * 2 + 36 * k
+    const barH = 46 * k
+    const barW = row.width * k - (barX - x0)
 
-  const barSdf = (x, y) =>
-    sdRoundRect(x, y, size * 0.66, size * 0.675, size * 0.09, size * 0.024, size * 0.012)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const coverage = Math.min(1, Math.max(0, 0.5 - barSdf(x + 0.5, y + 0.5)))
-      blend(px, size, x, y, [34, 197, 94], coverage)
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const sdf = sdRoundRect(x + 0.5, y + 0.5, barX + barW / 2, midY, barW / 2, barH / 2, barH / 2)
+        const coverage = Math.min(1, Math.max(0, 0.5 - sdf))
+        blend(px, size, x, y, row.dot, coverage * row.barAlpha)
+      }
     }
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const d = Math.hypot(x + 0.5 - dotX, y + 0.5 - midY)
+        const coverage = Math.min(1, Math.max(0, dotR - d + 0.5))
+        blend(px, size, x, y, row.dot, coverage)
+      }
+    }
+
+    rowY += rowH + gap
   }
 
   return encodePng(size, size, px)
