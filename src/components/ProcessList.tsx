@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type DragEvent } from 'react'
-import type { ProcessConfig, RuntimeState } from '../../shared/types'
+import type { OpenWithApp, ProcessConfig, RuntimeState } from '../../shared/types'
 import { formatDuration, formatMemory, statusClass, statusLabel } from '../lib/format'
 import { getDragPlacement, type DragTarget } from '../lib/process-drag'
 
@@ -27,6 +27,8 @@ type ItemProps = {
   onRestart: () => void
   onEdit: () => void
   onDuplicate: () => void
+  onOpenWith: (appId: string) => void
+  openWithApps: OpenWithApp[]
   onDelete: () => void
 }
 
@@ -48,9 +50,43 @@ function ProcessItem({
   onRestart,
   onEdit,
   onDuplicate,
+  onOpenWith,
+  openWithApps,
   onDelete
 }: ItemProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [submenuOpen, setSubmenuOpen] = useState(false)
+  const [submenuPos, setSubmenuPos] = useState<{ top: number; left: number } | null>(null)
+  const submenuTriggerRef = useRef<HTMLButtonElement>(null)
+  const closeMenu = (): void => {
+    setMenuOpen(false)
+    setSubmenuOpen(false)
+  }
+
+  // 子菜单使用 fixed 定位，避免被进程列表的滚动容器裁剪
+  const openSubmenu = (): void => {
+    const rect = submenuTriggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const width = 170
+    const height = openWithApps.length * 28 + 8
+    let left = rect.right
+    if (left + width > window.innerWidth - 8) left = Math.max(8, rect.left - width)
+    let top = rect.top - 5
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8)
+    setSubmenuPos({ top, left })
+    setSubmenuOpen(true)
+  }
+
+  useEffect(() => {
+    if (!submenuOpen) return
+    const close = (): void => setSubmenuOpen(false)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [submenuOpen])
   const active = state.status === 'running' || state.status === 'starting'
   const busy = state.status === 'stopping'
   const timeText =
@@ -141,31 +177,98 @@ function ProcessItem({
             </button>
             {menuOpen && (
               <>
-                <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
+                <div className="menu-backdrop" onClick={closeMenu} />
                 <div className="menu">
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      closeMenu()
                       onEdit()
                     }}
                   >
+                    <span className="menu-icon" aria-hidden="true">✎</span>
                     编辑
                   </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      closeMenu()
                       onDuplicate()
                     }}
                   >
+                    <span className="menu-icon" aria-hidden="true">⧉</span>
                     复制
                   </button>
+                  {openWithApps.length > 0 && (
+                    <div
+                      className="menu-sub"
+                      onMouseEnter={openSubmenu}
+                      onMouseLeave={() => setSubmenuOpen(false)}
+                    >
+                      <button
+                        ref={submenuTriggerRef}
+                        aria-haspopup="menu"
+                        aria-expanded={submenuOpen}
+                        onClick={() => (submenuOpen ? setSubmenuOpen(false) : openSubmenu())}
+                      >
+                        <span className="menu-icon" aria-hidden="true">↗</span>
+                        打开方式
+                        <span className="menu-arrow" aria-hidden="true">
+                          ▸
+                        </span>
+                      </button>
+                      {submenuOpen && submenuPos && (
+                        <div
+                          className="menu-submenu"
+                          role="menu"
+                          aria-label="打开方式"
+                          style={{ top: submenuPos.top, left: submenuPos.left }}
+                        >
+                          {openWithApps.map((item) => (
+                            <button
+                              key={item.id}
+                              role="menuitem"
+                              onClick={() => {
+                                closeMenu()
+                                onOpenWith(item.id)
+                              }}
+                            >
+                              {item.icon ? (
+                                <img className="app-icon" src={item.icon} alt="" />
+                              ) : (
+                                <span className="app-icon app-icon-fallback" aria-hidden="true">
+                                  {item.label.slice(0, 1)}
+                                </span>
+                              )}
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <button
                     className="danger"
                     onClick={() => {
-                      setMenuOpen(false)
+                      closeMenu()
                       onDelete()
                     }}
                   >
+                    <span className="menu-icon" aria-hidden="true">
+                      <svg
+                        viewBox="0 0 16 16"
+                        width="13"
+                        height="13"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M3 4.5h10" />
+                        <path d="M6.5 4.5V3h3v1.5" />
+                        <path d="M4.5 4.5l.6 8h5.8l.6-8" />
+                        <path d="M6.7 6.8v3.4M9.3 6.8v3.4" />
+                      </svg>
+                    </span>
                     删除
                   </button>
                 </div>
@@ -190,6 +293,8 @@ type Props = {
   onRestart: (id: string) => void
   onEdit: (config: ProcessConfig) => void
   onDuplicate: (config: ProcessConfig) => void
+  onOpenWith: (appId: string, config: ProcessConfig) => void
+  openWithApps: OpenWithApp[]
   onDelete: (config: ProcessConfig) => void
   onAdd: () => void
   onReorder: (ids: string[]) => void
@@ -207,6 +312,8 @@ export function ProcessList({
   onRestart,
   onEdit,
   onDuplicate,
+  onOpenWith,
+  openWithApps,
   onDelete,
   onAdd,
   onReorder
@@ -528,6 +635,8 @@ export function ProcessList({
                   onRestart={() => onRestart(config.id)}
                   onEdit={() => onEdit(config)}
                   onDuplicate={() => onDuplicate(config)}
+                  onOpenWith={(appId) => onOpenWith(appId, config)}
+                  openWithApps={openWithApps}
                   onDelete={() => onDelete(config)}
                 />
               </Fragment>

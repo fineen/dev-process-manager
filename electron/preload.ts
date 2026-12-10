@@ -17,6 +17,8 @@ const api: Api = {
   clearLogs: (id: string) => ipcRenderer.invoke('logs:clear', id),
   updateUi: (ui: Partial<Settings['ui']>) => ipcRenderer.invoke('settings:update', ui),
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
+  listOpenWith: () => ipcRenderer.invoke('openwith:list'),
+  openWith: (appId: string, directory: string) => ipcRenderer.invoke('openwith:open', appId, directory),
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
   onState: (cb: (payload: StatePayload) => void) => {
     const handler = (_event: unknown, payload: StatePayload): void => cb(payload)

@@ -47,6 +47,16 @@ export type ProcessInput = {
   env?: Record<string, string>
 }
 
+export type OpenWithKind = 'finder' | 'terminal' | 'editor'
+
+export type OpenWithApp = {
+  id: string
+  label: string
+  kind: OpenWithKind
+  /** 应用图标（data URL），取不到时为 undefined */
+  icon?: string
+}
+
 export type Result = { ok: true } | { ok: false; error: string }
 
 export type ListResult = {
@@ -75,6 +85,8 @@ export type Api = {
   clearLogs: (id: string) => Promise<void>
   updateUi: (ui: Partial<Settings['ui']>) => Promise<void>
   selectDirectory: () => Promise<string | null>
+  listOpenWith: () => Promise<OpenWithApp[]>
+  openWith: (appId: string, directory: string) => Promise<Result>
   openExternal: (url: string) => Promise<Result>
   onState: (cb: (payload: StatePayload) => void) => () => void
   onLogs: (cb: (payload: LogPayload) => void) => () => void

@@ -3,6 +3,7 @@ import { statSync } from 'node:fs'
 import { validateEnvironment } from '../shared/environment'
 import type { ProcessInput, Result, Settings } from '../shared/types'
 import type { ConfigStore } from './config-store'
+import { listOpenWithApps, openWithApp } from './open-with'
 import type { ProcessManager } from './process-manager'
 
 type Deps = {
@@ -132,6 +133,15 @@ export function registerIpc({ manager, store, getWindow }: Deps): void {
     } catch (error) {
       return fail(`打开链接失败：${error instanceof Error ? error.message : String(error)}`)
     }
+  })
+
+  ipcMain.handle('openwith:list', () => listOpenWithApps())
+
+  ipcMain.handle('openwith:open', (_event, appId: unknown, directory: unknown): Promise<Result> => {
+    if (typeof appId !== 'string' || typeof directory !== 'string') {
+      return Promise.resolve(fail('参数无效'))
+    }
+    return openWithApp(appId, directory)
   })
 
   ipcMain.handle('dialog:selectDirectory', async (): Promise<string | null> => {

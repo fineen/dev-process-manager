@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ProcessConfig, Result, RuntimeState } from '../shared/types'
+import type { OpenWithApp, ProcessConfig, Result, RuntimeState } from '../shared/types'
 import { LogPanel, type LogLine } from './components/LogPanel'
 import { ProcessDialog } from './components/ProcessDialog'
 import { ProcessList } from './components/ProcessList'
@@ -21,6 +21,7 @@ export default function App() {
   const [warning, setWarning] = useState<string | undefined>()
   const [now, setNow] = useState(() => Date.now())
   const [reordering, setReordering] = useState(false)
+  const [openWithApps, setOpenWithApps] = useState<OpenWithApp[]>([])
 
   const lineId = useRef(0)
   const toastTimer = useRef<number | null>(null)
@@ -58,6 +59,21 @@ export default function App() {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useEffect(() => {
+    let cancelled = false
+    void window.api
+      .listOpenWith()
+      .then((apps) => {
+        if (!cancelled) setOpenWithApps(apps)
+      })
+      .catch(() => {
+        // 探测失败时不展示“打开方式”菜单
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     const offState = window.api.onState(({ id, state }) => {
@@ -123,6 +139,11 @@ export default function App() {
       delete next[process.id]
       return next
     })
+  }
+
+  const openWith = async (appId: string, process: ProcessConfig): Promise<void> => {
+    const result = await window.api.openWith(appId, process.cwd)
+    if (!result.ok) showToast(result.error)
   }
 
   const handleSaved = async (created: boolean): Promise<void> => {
@@ -204,6 +225,8 @@ export default function App() {
           onDuplicate={(process) =>
             setDialog({ mode: 'create', process: { ...process, name: `${process.name} 副本` } })
           }
+          onOpenWith={(appId, process) => void openWith(appId, process)}
+          openWithApps={openWithApps}
           onDelete={(process) => void deleteProcess(process)}
           onAdd={() => setDialog({ mode: 'create' })}
           onReorder={(ids) => void handleReorder(ids)}

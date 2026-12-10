@@ -442,15 +442,29 @@ button {
 }
 
 .menu button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 6px 10px;
   font-size: 12px;
   text-align: left;
+  white-space: nowrap;
   background: transparent;
   border: 0;
   border-radius: 5px;
   cursor: pointer;
+}
+
+.menu-icon {
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+
+.menu-icon svg {
+  display: block;
+  margin: 0 auto;
 }
 
 .menu button:hover {
@@ -459,6 +473,59 @@ button {
 
 .menu button.danger {
   color: #c0392b;
+}
+
+.menu-sub {
+  position: relative;
+}
+
+.menu-sub > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.menu-arrow {
+  margin-left: auto;
+  font-size: 10px;
+  color: #9aa3ad;
+}
+
+.menu-submenu {
+  position: fixed;
+  z-index: 12;
+  min-width: 150px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #dde1e6;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.menu-submenu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.app-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.app-icon-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #5b6675;
+  background: #eef1f5;
 }
 
 .log-panel {
