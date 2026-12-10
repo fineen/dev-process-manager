@@ -26,6 +26,7 @@ type ItemProps = {
   onStop: () => void
   onRestart: () => void
   onEdit: () => void
+  onDuplicate: () => void
   onDelete: () => void
 }
 
@@ -46,6 +47,7 @@ function ProcessItem({
   onStop,
   onRestart,
   onEdit,
+  onDuplicate,
   onDelete
 }: ItemProps) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -150,6 +152,14 @@ function ProcessItem({
                     编辑
                   </button>
                   <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onDuplicate()
+                    }}
+                  >
+                    复制
+                  </button>
+                  <button
                     className="danger"
                     onClick={() => {
                       setMenuOpen(false)
@@ -179,6 +189,7 @@ type Props = {
   onStop: (id: string) => void
   onRestart: (id: string) => void
   onEdit: (config: ProcessConfig) => void
+  onDuplicate: (config: ProcessConfig) => void
   onDelete: (config: ProcessConfig) => void
   onAdd: () => void
   onReorder: (ids: string[]) => void
@@ -195,6 +206,7 @@ export function ProcessList({
   onStop,
   onRestart,
   onEdit,
+  onDuplicate,
   onDelete,
   onAdd,
   onReorder
@@ -515,6 +527,7 @@ export function ProcessList({
                   onStop={() => onStop(config.id)}
                   onRestart={() => onRestart(config.id)}
                   onEdit={() => onEdit(config)}
+                  onDuplicate={() => onDuplicate(config)}
                   onDelete={() => onDelete(config)}
                 />
               </Fragment>

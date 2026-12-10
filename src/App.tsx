@@ -8,7 +8,7 @@ import { ansiToHtml } from './lib/ansi'
 
 const MAX_BUFFER = 5000
 
-type DialogState = { mode: 'create' } | { mode: 'edit'; process: ProcessConfig }
+type DialogState = { mode: 'create'; process?: ProcessConfig } | { mode: 'edit'; process: ProcessConfig }
 
 export default function App() {
   const [configs, setConfigs] = useState<ProcessConfig[]>([])
@@ -201,6 +201,9 @@ export default function App() {
             void run(() => window.api.restart(id))
           }}
           onEdit={(process) => setDialog({ mode: 'edit', process })}
+          onDuplicate={(process) =>
+            setDialog({ mode: 'create', process: { ...process, name: `${process.name} 副本` } })
+          }
           onDelete={(process) => void deleteProcess(process)}
           onAdd={() => setDialog({ mode: 'create' })}
           onReorder={(ids) => void handleReorder(ids)}
@@ -222,7 +225,7 @@ export default function App() {
       {dialog && (
         <ProcessDialog
           mode={dialog.mode}
-          process={dialog.mode === 'edit' ? dialog.process : undefined}
+          process={dialog.process}
           onClose={() => setDialog(null)}
           onSaved={(created) => void handleSaved(created)}
         />
