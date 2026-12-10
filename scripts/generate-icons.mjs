@@ -69,15 +69,6 @@ function sdRoundRect(x, y, cx, cy, hw, hh, r) {
   return Math.min(Math.max(dx, dy), 0) + Math.hypot(ax, ay) - r
 }
 
-function sdSegment(x, y, ax, ay, bx, by) {
-  const pax = x - ax
-  const pay = y - ay
-  const bax = bx - ax
-  const bay = by - ay
-  const h = Math.min(1, Math.max(0, (pax * bax + pay * bay) / (bax * bax + bay * bay)))
-  return Math.hypot(pax - bax * h, pay - bay * h)
-}
-
 // 按 1024 设计稿等比绘制；内容区 824，四周留白 100，符合 macOS 图标网格
 const DESIGN = 1024
 const BODY_SIZE = 824
@@ -150,30 +141,38 @@ function drawIcon(size) {
 
 function drawTray(size) {
   const px = new Uint8ClampedArray(size * size * 4)
-  const thickness = size * 0.11
-  const ax = size * 0.24
-  const ay = size * 0.26
-  const mx = size * 0.52
-  const my = size * 0.5
-  const bx = size * 0.24
-  const by = size * 0.74
+  const k = size / 32
 
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const px0 = x + 0.5
-      const py0 = y + 0.5
-      const d = Math.min(sdSegment(px0, py0, ax, ay, mx, my), sdSegment(px0, py0, mx, my, bx, by))
-      const coverage = Math.min(1, Math.max(0, thickness / 2 - d + 0.5))
-      blend(px, size, x, y, [0, 0, 0], coverage)
-    }
-  }
+  // 与应用图标同构：状态圆点 + 进程条，托盘使用单色模板图
+  const widths = [25, 19.5, 15]
+  const x0 = 3.5 * k
+  const rowGap = 9.6 * k
+  const dotR = 2.85 * k
+  const lineH = 3.9 * k
+  let midY = size / 2 - ((widths.length - 1) * rowGap) / 2
 
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const sdf = sdRoundRect(x + 0.5, y + 0.5, size * 0.66, size * 0.72, size * 0.17, size * 0.05, size * 0.02)
-      const coverage = Math.min(1, Math.max(0, 0.5 - sdf))
-      blend(px, size, x, y, [0, 0, 0], coverage)
+  for (const width of widths) {
+    const dotX = x0 + dotR
+    const lineX = x0 + 7.6 * k
+    const lineW = width * k - (lineX - x0)
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const d = Math.hypot(x + 0.5 - dotX, y + 0.5 - midY)
+        const coverage = Math.min(1, Math.max(0, dotR - d + 0.5))
+        blend(px, size, x, y, [0, 0, 0], coverage)
+      }
     }
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const sdf = sdRoundRect(x + 0.5, y + 0.5, lineX + lineW / 2, midY, lineW / 2, lineH / 2, lineH / 2)
+        const coverage = Math.min(1, Math.max(0, 0.5 - sdf))
+        blend(px, size, x, y, [0, 0, 0], coverage)
+      }
+    }
+
+    midY += rowGap
   }
 
   return encodePng(size, size, px)
