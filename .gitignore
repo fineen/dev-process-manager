@@ -4,3 +4,4 @@ release/
 .superpowers/
 *.log
 .DS_Store
+.multica/

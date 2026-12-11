@@ -63,6 +63,13 @@ function ProcessItem({
     setSubmenuOpen(false)
   }
 
+  useEffect(() => {
+    if (!selected) {
+      setMenuOpen(false)
+      setSubmenuOpen(false)
+    }
+  }, [selected])
+
   // 子菜单使用 fixed 定位，避免被进程列表的滚动容器裁剪
   const openSubmenu = (): void => {
     const rect = submenuTriggerRef.current?.getBoundingClientRect()
@@ -287,7 +294,7 @@ type Props = {
   selectedId: string | null
   now: number
   reordering: boolean
-  onSelect: (id: string) => void
+  onSelect: (id: string | null) => void
   onStart: (id: string) => void
   onStop: (id: string) => void
   onRestart: (id: string) => void
@@ -590,6 +597,9 @@ export function ProcessList({
       <div
         className="process-list"
         ref={listRef}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onSelect(null)
+        }}
         onDragEnter={handleDragOver}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

@@ -49,9 +49,7 @@ export default function App() {
     setWarning(data.warning)
     setSelectedId((current) => {
       if (current && data.configs.some((config) => config.id === current)) return current
-      const preferred = data.ui.selectedId
-      if (preferred && data.configs.some((config) => config.id === preferred)) return preferred
-      return data.configs[0]?.id ?? null
+      return null
     })
     return data
   }, [])
@@ -116,9 +114,9 @@ export default function App() {
     await refresh()
   }
 
-  const select = (id: string): void => {
+  const select = (id: string | null): void => {
     setSelectedId(id)
-    void window.api.updateUi({ selectedId: id })
+    void window.api.updateUi({ selectedId: id ?? undefined })
   }
 
   const toggleAutoScroll = (value: boolean): void => {

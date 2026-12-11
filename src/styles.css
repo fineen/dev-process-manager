@@ -380,10 +380,14 @@ button {
 }
 
 .process-actions {
-  display: flex;
+  display: none;
   align-items: center;
   gap: 6px;
   margin: 7px 0 0 15px;
+}
+
+.process-item.selected .process-actions {
+  display: flex;
 }
 
 .dot {
