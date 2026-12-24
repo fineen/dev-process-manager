@@ -719,7 +719,7 @@ button {
 }
 
 .modal {
-  width: 480px;
+  width: 620px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -767,8 +767,13 @@ button {
 
 .cwd-row input {
   flex: 1;
+  min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
+}
+
+.cwd-row button {
+  flex-shrink: 0;
 }
 
 .modal-actions {
