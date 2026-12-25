@@ -178,6 +178,9 @@ function ProcessItem({
               ▶ 启动
             </button>
           )}
+          <button className="btn btn-sm" onClick={onEdit}>
+            ✎ 编辑
+          </button>
           <div className="menu-wrap">
             <button className="btn btn-sm btn-icon" onClick={() => setMenuOpen((open) => !open)}>
               ⋯
@@ -186,15 +189,6 @@ function ProcessItem({
               <>
                 <div className="menu-backdrop" onClick={closeMenu} />
                 <div className="menu">
-                  <button
-                    onClick={() => {
-                      closeMenu()
-                      onEdit()
-                    }}
-                  >
-                    <span className="menu-icon" aria-hidden="true">✎</span>
-                    编辑
-                  </button>
                   <button
                     onClick={() => {
                       closeMenu()
